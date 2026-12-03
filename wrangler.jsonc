@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pacha-coach",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // El hub es otro Worker *.workers.dev de esta misma cuenta: sin este flag ese fetch
+  // no sale a internet y devuelve 404 (error 1042).
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  "vars": {
+    "LLM_MODEL": "openai/gpt-oss-120b",
+    "LISTS_URL": "https://problemshunter.onrender.com"
+  },
+  // Un solo cron: cada 5 min busca cohortes cuya hora_envio ya pasó y procesa hasta 2.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pacha-coach",
+      "database_id": "24866fc8-d292-4a91-a726-1680af85d3e9",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // Secrets (wrangler secret put): GROQ_API_KEY, HUB_API_KEY, HUB_CALLBACK_SECRET,
+  // HUB_URL (URL del hub, p. ej. https://pacha-hub.<tu-subdominio>.workers.dev)
+}
