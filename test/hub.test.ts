@@ -154,6 +154,16 @@ describe("tick del cron", () => {
     expect(hub.sent.some((s) => s.texto.includes("¡Terminaste la lista!"))).toBe(true);
   });
 
+  it("cohorte sin grupo (alumno individual): solo el privado, sin mensaje grupal ni LLM", async () => {
+    await env.DB.exec("UPDATE cohorts SET modo = 'activo', group_address = NULL WHERE id = 1; UPDATE people SET address = 'ct_' || lower(name), inicio_privado = datetime('now'), silenciado = 0 WHERE name = 'Andrea';");
+    const hub = mockHub();
+    const writer = { write: async () => Promise.reject(new Error("no debería llamarse")) };
+    expect((await tick({ db: env.DB, source: fuente({ [TOK.a]: 8 }), writer, hub, now: D29 }))[0].resultado).toBe("enviado");
+    expect(hub.sent.map((s) => s.para)).toEqual(["ct_andrea"]);
+    expect(await env.DB.prepare("SELECT estado, motivo FROM sent_log").first()).toEqual({ estado: "enviado", motivo: "sin grupo: 1 privado(s)" });
+    await env.DB.exec("UPDATE people SET address = NULL, inicio_privado = NULL;");
+  });
+
   it("si el hub falla, queda registrado como error", async () => {
     const hub = { send: async () => Promise.reject(new Error("hub /send 500")) };
     expect((await tick({ db: env.DB, source: fuente({}), writer: null, hub, now: D29 }))[0].resultado).toBe("error");

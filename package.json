@@ -12,7 +12,8 @@
     "persona": "tsx scripts/persona.ts",
     "bienvenida": "tsx scripts/bienvenida.ts",
     "db:migrate": "wrangler d1 migrations apply pacha-coach --remote",
-    "db:migrate:local": "wrangler d1 migrations apply pacha-coach --local"
+    "db:migrate:local": "wrangler d1 migrations apply pacha-coach --local",
+    "cohorte": "tsx scripts/cohorte.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.0",

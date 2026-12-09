@@ -63,6 +63,15 @@ export async function procesarCohorte(deps: Deps, cohort: Cohort, fecha: string)
       return "sin_envio";
     }
     const m = cohortMetrics(await loadCohortInput(db, cohort, fecha));
+    // Cohorte sin grupo (alumnos individuales): no hay mensaje grupal ni LLM, solo los reportes privados.
+    if (cohort.modo === "activo" && !cohort.group_address) {
+      const n = await enviarPrivados(deps, cohort, m);
+      await db
+        .prepare("UPDATE sent_log SET estado = 'enviado', motivo = ? WHERE cohort_id = ? AND fecha = ?")
+        .bind(`sin grupo: ${n} privado(s)`, cohort.id, fecha)
+        .run();
+      return "enviado";
+    }
     const msg = await redactar(m, await historial(db, cohort.id, fecha), deps.writer, deps.rand);
     // En ensayo todo va al coach.
     const para = cohort.modo === "activo" ? cohort.group_address : cohort.coach_address;

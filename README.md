@@ -82,6 +82,8 @@ npm run persona -- listar [--cohorte 1]
 npm run persona -- agregar --nombre Ana --lista <token de contest-generator> --cf <handle> --vjudge <handle> --telegram <user id>
 npm run persona -- editar 4 --nombre Anita          # cualquier campo de agregar
 npm run persona -- quitar 4 --confirmar              # borra también sus snapshots
+npm run cohorte -- listar
+npm run cohorte -- crear --nombre Ana --inicio 2026-12-07 --sin-envio 0,6 --modo activo --coach-de 1   # sin grupo: solo reportes privados
 ```
 
 `--telegram` le pide al hub (`npm run contact` en `../pacha-hub`, o en `PACHA_HUB_DIR`) la dirección opaca `ct_…` del chat privado de esa persona y la guarda en `people.address`; pacha-coach nunca guarda el id de Telegram. Con `--local` todo va a la D1 local (y al hub local).
