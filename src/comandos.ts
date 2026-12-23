@@ -157,7 +157,7 @@ async function responderLista(db: D1Database, q: Consulta): Promise<string> {
     const p = m.people.find((x) => x.id === elegidos[0].id)!;
     if (cmd === "azar" || (cmd === "siguiente" && !propio)) return problemaDe(p, m, c, pedido, propio, enGrupo);
     if (!propio) return progresoDe(p, m, c, enGrupo);
-    if (nombre && sinLista(p)) return SIN_LISTA(c);
+    if (sinLista(p) && (cmd !== "start" || enGrupo)) return SIN_LISTA(c);
     if (cmd === "siguiente") return siguiente(p, m, c, enGrupo);
     if (enGrupo) return progresoGrupo(p, m);
     return cmd === "start" ? bienvenidaPrivada(p, c) : progresoPrivado(p, m, c);

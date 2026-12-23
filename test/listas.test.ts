@@ -186,6 +186,17 @@ describe("por nombre", () => {
     expect(await cmd("/progreso nico", "ct_p1")).toContain("Todavía no tengo la lista de Nico");
     expect(await cmd("/siguiente nico", "ct_p5")).toBe("❔ Todavía no tengo tu lista: la leo en el corte de las 21:00.");
   });
+  it("quien no tiene lista y pregunta por sí mismo no recibe «ya terminaste»", async () => {
+    await persona(5, 1, "Nico", null);
+    const falta = "❔ Todavía no tengo tu lista: la leo en el corte de las 21:00.";
+    for (const c of ["/siguiente", "/progreso"]) {
+      expect(await cmd(c, "ct_p5"), c).toBe(falta);
+      expect(await cmd(c, "ct_p5", { grupo: "ct_grupo_a" }), c).toBe(falta);
+    }
+    const start = await cmd("/start", "ct_p5");
+    expect(start).toContain(`Hola Nico 👋\n${falta}`);
+    expect(start).not.toContain("0/0");
+  });
 });
 
 describe("nombres y números raros", () => {

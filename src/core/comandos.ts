@@ -98,7 +98,8 @@ export function siguiente(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enG
 
 /** /start en privado de alguien registrado. */
 export function bienvenidaPrivada(p: PersonMetrics, c: CohortInfo): string {
-  return [`Hola ${p.name} 👋 Llevas ${p.solved}/${p.total}.`, "Hoy te toca:", siguienteLinea(p), "", `Escribe /progreso para ver tu avance o /info para saber cómo funciono. El reporte del grupo sale a las ${c.horaEnvio}.`].join("\n");
+  const lista = sinLista(p) ? [`Hola ${p.name} 👋`, SIN_LISTA(c)] : [`Hola ${p.name} 👋 Llevas ${p.solved}/${p.total}.`, "Hoy te toca:", siguienteLinea(p)];
+  return [...lista, "", `Escribe /progreso para ver tu avance o /info para saber cómo funciono. El reporte del grupo sale a las ${c.horaEnvio}.`].join("\n");
 }
 
 /** /silencio: alterna el reporte privado. Solo por privado. */
