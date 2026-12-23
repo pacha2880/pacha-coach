@@ -80,20 +80,21 @@ function estado(p: PersonMetrics, meta: number, otro = false): string[] {
 
 /** /progreso en privado: completo. */
 export function progresoPrivado(p: PersonMetrics, m: CohortMetrics, c: CohortInfo): string {
-  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...estado(p, c.meta), `Bandas: ${bandas(p)}`, "", `(${corte(m, c)})`].join("\n");
+  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...estado(p, c.meta), `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
 }
 
 /** /progreso en el grupo: 1 o 2 líneas, porque suma presión pública. */
 export function progresoGrupo(p: PersonMetrics, m: CohortMetrics): string {
   const extra = p.racha >= 2 ? `🔥 ${p.racha} días seguidos` : p.diasSinResolver >= 2 ? `🫠 ${p.diasSinResolver} días sin resolver` : p.faltanParaRitmo > 0 ? `le faltan ${p.faltanParaRitmo} para ir al día` : "va al día";
-  const puesto = m.ranking.indexOf(p) + 1;
-  return `📊 ${p.name} · ${p.solved}/${p.total} · ${extra}${puesto > 0 ? ` · ${puesto}.º de ${m.ranking.length}` : ""}`;
+  const conLista = m.ranking.filter((x) => !sinLista(x)); // el mismo puesto que en /progreso todos
+  const puesto = conLista.indexOf(p) + 1;
+  return `📊 ${p.name} · ${p.solved}/${p.total} · ${extra}${puesto > 0 ? ` · ${puesto}.º de ${conLista.length}` : ""}`;
 }
 
 /** /siguiente: el próximo problema sin resolver de su lista. */
 export function siguiente(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enGrupo: boolean): string {
   if (enGrupo) return p.siguiente ? `👉 ${p.name}: ${p.siguiente.key} (${p.siguiente.label}) ${p.siguiente.url}` : `🏁 ${p.name} ya terminó la lista`;
-  return `${siguienteLinea(p)}\n\n(${corte(m, c)}; si ya lo resolviste, cuenta en el próximo corte)`;
+  return `${siguienteLinea(p)}\n\n(${cortePersona(p, m, c)}; si ya lo resolviste, cuenta en el próximo corte)`;
 }
 
 /** /start en privado de alguien registrado. */
@@ -197,13 +198,14 @@ function agotado(p: PersonMetrics, x: Pedido, propio: boolean): string {
 
 /** /azar, o /siguiente de otra persona. En el grupo, 1 línea; en privado, con el corte. */
 export function problemaDe(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, x: Pedido, propio: boolean, enGrupo: boolean): string {
-  if (sinLista(p)) return SIN_LISTA(c, propio ? undefined : p.name);
+  const deTu = propio && !enGrupo; // en el grupo, siempre con nombre: si no, no se sabe a quién le habla el bot
+  if (sinLista(p)) return SIN_LISTA(c, deTu ? undefined : p.name);
   if (enGrupo && x.cmd === "siguiente") return siguiente(p, m, c, true);
   const pie = (extra = "") => (enGrupo ? "" : `\n\n(${cortePersona(p, m, c)}${extra})`);
-  if (terminada(p)) return (propio ? LISTA_TERMINADA : `🏁 ${p.name} ya terminó la lista`) + pie();
+  if (terminada(p)) return (deTu ? LISTA_TERMINADA : `🏁 ${p.name} ya terminó la lista`) + pie();
   const it = elegir(p, x);
-  if (!it) return (propio ? agotado(p, x, true).replace(/^y/, "Y") : `${p.name}: ${agotado(p, x, false)}`) + pie();
-  const quien = propio && !enGrupo ? "" : `${p.name}: `;
+  if (!it) return (deTu ? agotado(p, x, true).replace(/^y/, "Y") : `${p.name}: ${agotado(p, x, false)}`) + pie();
+  const quien = deTu ? "" : `${p.name}: `;
   return `${x.cmd === "azar" ? "🎲" : "👉"} ${quien}${problema(it)}${enGrupo ? " " : "\n"}${it.url}${pie(propio ? "; si ya lo resolviste, pide otro" : "")}`;
 }
 

@@ -60,7 +60,7 @@ Llegan del hub firmados a `POST /hub/callback` y se responden desde D1, sin desp
 | `/nombre [nuevo]` | Cómo le dice el bot | 1 línea |
 | `/silencio` | Apaga o prende su reporte privado (`people.silenciado`) | 1 línea: es solo por privado |
 
-Las personas se reconocen por su dirección opaca (`people.address`). Un desconocido en privado recibe "no te tengo registrado" y se avisa al coach; en el grupo se lo ignora. `/start` también lo recibe pacha-rag: el hub junta las dos respuestas, así que aquí no se menciona al RAG.
+Las personas se reconocen por su dirección opaca (`people.address`). Un desconocido en privado recibe "no te tengo registrado" y, si escribió `/start`, se avisa al coach; en el grupo se lo ignora. `/start` también lo recibe pacha-rag: el hub junta las dos respuestas, así que aquí no se menciona al RAG.
 
 **De quién se responde** en `/progreso`, `/siguiente` y `/azar`:
 

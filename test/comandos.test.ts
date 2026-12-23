@@ -105,6 +105,9 @@ describe("comandos por el callback", () => {
   it("un desconocido en privado: 'no te tengo registrado'; en el grupo: silencio", async () => {
     expect((await cmd("/start", "ct_desconocido")).texto).toBe("No te tengo registrado 🤔 Escríbele al coach para que te agregue: t.me/pacha2880");
     expect(enviados).toEqual([{ para: "ct_coach", texto: "⚠️ X escribió /start en privado y no está registrado en ninguna cohorte." }]);
+    // «maestro, dame uno al azar» llega como /azar: contesta, pero no es motivo para avisarle al coach otra vez.
+    expect((await cmd("/azar", "ct_desconocido")).texto).toContain("No te tengo registrado");
+    expect(enviados).toHaveLength(1);
     expect((await cmd("/progreso", "ct_desconocido", "group")).status).toBe(204);
   });
 

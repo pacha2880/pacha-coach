@@ -191,7 +191,7 @@ describe("por nombre", () => {
     const falta = "❔ Todavía no tengo tu lista: la leo en el corte de las 21:00.";
     for (const c of ["/siguiente", "/progreso"]) {
       expect(await cmd(c, "ct_p5"), c).toBe(falta);
-      expect(await cmd(c, "ct_p5", { grupo: "ct_grupo_a" }), c).toBe(falta);
+      expect(await cmd(c, "ct_p5", { grupo: "ct_grupo_a" }), c).toBe("❔ Todavía no tengo la lista de Nico: la leo en el corte de las 21:00.");
     }
     const start = await cmd("/start", "ct_p5");
     expect(start).toContain(`Hola Nico 👋\n${falta}`);
@@ -214,6 +214,23 @@ describe("nombres y números raros", () => {
   });
 });
 
+describe("detalles que se notan", () => {
+  it("/siguiente y /progreso ignoran el rating en vez de buscar a alguien que se llame «1700»", async () => {
+    for (const c of ["/siguiente", "/progreso"]) expect(await cmd(`${c} 1700`, "ct_p1")).toBe(await cmd(c, "ct_p1"));
+    expect(await cmd("/siguiente mateo 1700", "ct_p1")).toBe(await cmd("/siguiente mateo", "ct_p1"));
+  });
+  it("el puesto es el mismo en /progreso y en /progreso todos: no cuenta a quien no tiene lista", async () => {
+    await persona(4, 1, "Nico", null);
+    await persona(5, 1, "Zoe", []);
+    expect(await cmd("/progreso", "ct_p5", { grupo: "ct_grupo_a" })).toContain("4.º de 4");
+    expect(await cmd("/progreso todos", "ct_p5")).toContain("4. Zoe · 0/10");
+  });
+  it("con datos viejos, lo propio dice el corte de esos datos y no el de la cohorte", async () => {
+    await persona(4, 1, "Sol", [1], { fecha: "2026-11-27" });
+    for (const c of ["/siguiente", "/progreso", "/azar"]) expect(await cmd(c, "ct_p4"), c).toContain("(corte de las 21:00 del viernes");
+  });
+});
+
 describe("/azar de uno mismo", () => {
   it("con y sin rating, siempre con link", async () => {
     expect(await cmd("/azar", "ct_p1")).toBe("🎲 P4 · Problema 4 (1900)\nhttps://codeforces.com/p/4\n\n(corte de las 21:00 del lunes; si ya lo resolviste, pide otro)");
@@ -221,15 +238,16 @@ describe("/azar de uno mismo", () => {
     expect(await cmd("/azar 2000", "ct_p1", { grupo: "ct_grupo_a", rnd: 0.9 })).toBe("🎲 Andrea: P10 · Problema 10 (2000) https://codeforces.com/p/10");
   });
   it("rating agotado: dice de cuáles quedan", async () => {
-    const texto = "Ya no te queda ninguno de 1700. Te quedan de: 1600, 1800, 1900, 2000.";
-    expect(await cmd("/azar 1700", "ct_p3", { grupo: "ct_grupo_a" })).toBe(texto);
-    expect(await cmd("/azar 1700", "ct_p3")).toBe(texto + PIE);
-    expect(await cmd("/azar mateo 1700", "ct_p1", { grupo: "ct_grupo_a" })).toBe("Mateo: ya no le queda ninguno de 1700. Le quedan de: 1600, 1800, 1900, 2000.");
+    expect(await cmd("/azar 1700", "ct_p3")).toBe(`Ya no te queda ninguno de 1700. Te quedan de: 1600, 1800, 1900, 2000.${PIE}`);
+    // En el grupo va con el nombre, lo pida Mateo o lo pida otra persona.
+    for (const [c, quien] of [["/azar 1700", "ct_p3"], ["/azar mateo 1700", "ct_p1"]])
+      expect(await cmd(c, quien, { grupo: "ct_grupo_a" })).toBe("Mateo: ya no le queda ninguno de 1700. Le quedan de: 1600, 1800, 1900, 2000.");
   });
   it("lista terminada, sin lista y no registrado", async () => {
     await persona(4, 1, "Luis", TODOS);
     await persona(5, 1, "Nico", null);
     expect(await cmd("/azar", "ct_p4")).toBe(`🏁 Ya no te queda nada en la lista. Pídele otra al coach.${PIE}`);
+    expect(await cmd("/azar", "ct_p4", { grupo: "ct_grupo_a" })).toBe("🏁 Luis ya terminó la lista");
     expect(await cmd("/azar", "ct_p5")).toBe("❔ Todavía no tengo tu lista: la leo en el corte de las 21:00.");
     expect(await cmd("/azar", "ct_nadie")).toContain("No te tengo registrado");
     expect(await cmd("/azar todos", "ct_nadie", { grupo: "ct_grupo_a" })).toBeNull();

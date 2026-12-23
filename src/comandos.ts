@@ -61,6 +61,8 @@ export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubU
   if (!person && !esCoach) {
     // En el grupo a los no registrados se los ignora (en /start, pacha-rag ya contesta algo).
     if (enGrupo) return null;
+    // Solo con /start: los demás también llegan desde «maestro, …», y sería un aviso por mensaje.
+    if (cmd !== "start") return NO_REGISTRADO;
     const coach = await db.prepare("SELECT coach_address FROM cohorts WHERE activa = 1 AND coach_address IS NOT NULL ORDER BY id").first<{ coach_address: string }>();
     if (coach) await hub.send(coach.coach_address, `⚠️ ${u.nombre ?? "Alguien"} escribió /${cmd} en privado y no está registrado en ninguna cohorte.`).catch(() => {});
     return NO_REGISTRADO;
@@ -117,7 +119,7 @@ type Consulta = {
 async function responderLista(db: D1Database, q: Consulta): Promise<string> {
   const { cmd, enGrupo, person, cohorts } = q;
   const arg = cmd === "start" ? "" : argumento(q.texto);
-  const { nombre, rating } = cmd === "azar" ? separarRating(arg) : { nombre: arg, rating: null };
+  const { nombre, rating } = separarRating(arg); // el número solo le sirve a /azar; en los demás se ignora
   const pideTodos = normalizar(nombre) === "todos" || (!person && !nombre); // el coach no tiene lista propia
   const pedido: Pedido = cmd === "azar" ? { cmd, rating, rnd: q.rnd } : { cmd: "siguiente" };
 
@@ -157,7 +159,7 @@ async function responderLista(db: D1Database, q: Consulta): Promise<string> {
     const p = m.people.find((x) => x.id === elegidos[0].id)!;
     if (cmd === "azar" || (cmd === "siguiente" && !propio)) return problemaDe(p, m, c, pedido, propio, enGrupo);
     if (!propio) return progresoDe(p, m, c, enGrupo);
-    if (sinLista(p) && (cmd !== "start" || enGrupo)) return SIN_LISTA(c);
+    if (sinLista(p) && (cmd !== "start" || enGrupo)) return SIN_LISTA(c, enGrupo ? p.name : undefined);
     if (cmd === "siguiente") return siguiente(p, m, c, enGrupo);
     if (enGrupo) return progresoGrupo(p, m);
     return cmd === "start" ? bienvenidaPrivada(p, c) : progresoPrivado(p, m, c);
