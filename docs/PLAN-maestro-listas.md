@@ -1,6 +1,13 @@
 # «Maestro» responde sobre las listas de problemas
 
-Propuesta del 23 dic 2026. Estado: **sin implementar**.
+Propuesta e implementación del 23 dic 2026. Es el diseño: si algo no coincide con el código, vale el código.
+
+Lo que cambió al implementarlo:
+
+- **Preguntas de consejo.** «¿Qué me falta para ser experto?» o «soy nuevo, ¿con qué problema empiezo?» no son pedidos de lista, y al principio Haiku las confundía. Se sacan con un filtro (`META` en `src/listas.ts`) y con la descripción de la herramienta. Medido con Haiku real: 0 confusiones en 99 mensajes que no piden listas y 93 de 95 pedidos con el comando exacto.
+- **Sin turno no se llama a Haiku** (`quedaTurno`): si no, quien ya gastó sus preguntas seguiría gastando el presupuesto de todos.
+- **La ruta de `/azar`** la da la migración `0008` del hub, no un paso a mano.
+- **Desconocidos.** El coach recibe aviso solo con `/start`, no con cada pedido a Maestro.
 
 ## Qué se quiere
 
@@ -97,13 +104,7 @@ En `src/webhook.ts`:
 
 Límites: **un solo salto** (si la segunda respuesta trae `comando`, se ignora), solo comandos con fila en `command_routes`, y nunca de vuelta al cliente que delegó.
 
-Después, dar de alta el comando nuevo:
-
-```bash
-npm run route -- pacha-coach --comandos azar --orden 0
-```
-
-Y una migración que lo sume a `bot_commands` (menú de Telegram, privado y grupo). Documentar `comando` en el README.
+Después, una migración que sume `/azar` a `bot_commands` (menú de Telegram, privado y grupo) y le dé dueño en `command_routes`. Documentar `comando` en el README.
 
 ### 3. pacha-rag: entender el pedido
 
@@ -157,14 +158,14 @@ Dos detalles más:
 
 ## Costo
 
-Unos 900 tokens de entrada y 60 de salida por llamada (estimado, sin medir): cerca de US$0,0001 con los precios de Haiku 5.5 (US$0,10 y US$0,50 por millón). De los 349 mensajes de evaluación de pacha-rag que el bot debe responder, 30 pasan el filtro (9 %), así que la mayoría no paga nada extra.
+Unos 890 tokens de entrada y 65 de salida por llamada, medidos: cerca de US$0,0001 con los precios de Haiku 5.5 (US$0,10 y US$0,50 por millón). De los 349 mensajes de evaluación de pacha-rag que el bot debe responder, 30 pasan el filtro (9 %), así que la mayoría no paga nada extra.
 
 ## Pruebas
 
 1. **pacha-coach:** `todos`, nombre con y sin tilde, nombre que no existe, rating agotado, lista terminada, coach, no registrado, y que una cohorte no vea a otra.
 2. **pacha-hub:** delega y manda una sola respuesta; ignora el segundo salto; comando sin ruta → `texto` de respaldo; pacha-coach caído → respaldo.
 3. **pacha-rag:** con Haiku simulado, arma bien el comando; sin herramienta sigue al RAG; con error sigue al RAG.
-4. **Haiku real, antes de desplegar pacha-rag:** los 30 mensajes que pasan el filtro **no** deben usar la herramienta, y unos 20 pedidos nuevos **sí**. Meta: 0 falsos positivos y al menos 18 de 20. Falta hacerlo: hasta entonces no se sabe qué tan bien elige.
+4. **Haiku real:** `node scripts/evaluar-listas.mjs` en pacha-rag. Meta: 0 falsos positivos y al menos 90 % de comandos exactos. Conviene correrlo cada vez que se toque el filtro o la descripción de la herramienta.
 5. **En Telegram:** los cuatro ejemplos de la tabla de arriba, en el grupo y por privado.
 
 ## Lo que queda fuera de esta versión
