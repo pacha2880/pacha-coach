@@ -2,10 +2,11 @@
  * Alta, cambios y baja de personas, directo en la D1 remota de pacha-coach.
  *
  *   npm run persona -- listar [--cohorte 1]
- *   npm run persona -- agregar --nombre Ana --lista <token> [--cf handle] [--vjudge handle] [--telegram <id>] [--cohorte 1]
- *   npm run persona -- editar <id> [--nombre …] [--lista …] [--cf …] [--vjudge …] [--telegram <id>] [--cohorte …]
+ *   npm run persona -- agregar --nombre Ana --lista <token> [--cf handle] [--vjudge handle] [--telegram <id>] [--apodos Anita,Ani] [--cohorte 1]
+ *   npm run persona -- editar <id> [--nombre …] [--lista …] [--cf …] [--vjudge …] [--telegram <id>] [--apodos …] [--cohorte …]
  *   npm run persona -- quitar <id> --confirmar
  *
+ * --apodos reemplaza los que tenía: son otros nombres con los que se puede preguntar por la persona.
  * --telegram pide al hub la dirección opaca (ct_…) de su chat privado y la guarda en people.address:
  * pacha-coach nunca guarda el id de Telegram. --local usa la D1 local en vez de la remota (también en el hub).
  */
@@ -44,6 +45,8 @@ function entero(v: string | undefined, nombre: string): number | undefined {
 function validar(campos: Record<string, unknown>) {
   const nombre = campos.name as string | undefined;
   if (nombre !== undefined && !/^\p{L}[\p{L} '-]{1,19}$/u.test(nombre)) die("el nombre debe tener de 2 a 20 letras");
+  for (const a of ((campos.apodos as string | undefined) ?? "").split(",").filter(Boolean))
+    if (!/^\p{L}[\p{L} '-]{1,19}$/u.test(a)) die(`apodo inválido: «${a}» (de 2 a 20 letras, separados por comas)`);
   const lista = campos.list_token as string | undefined;
   if (lista !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(lista)) die("token de lista inválido");
 }
@@ -54,6 +57,7 @@ function camposDeFlags(): Record<string, unknown> {
   if (flags.has("lista")) campos.list_token = texto("lista");
   if (flags.has("cf")) campos.cf = texto("cf");
   if (flags.has("vjudge")) campos.vjudge = texto("vjudge");
+  if (flags.has("apodos")) campos.apodos = texto("apodos")!.split(",").map((a) => a.trim()).filter(Boolean).join(",");
   if (flags.has("cohorte")) campos.cohort_id = entero(texto("cohorte"), "--cohorte");
   const tg = entero(texto("telegram"), "--telegram");
   if (tg !== undefined) {
@@ -67,7 +71,7 @@ function camposDeFlags(): Record<string, unknown> {
 if (cmd === "listar") {
   const cohorte = entero(texto("cohorte"), "--cohorte");
   const { results } = d1(
-    `SELECT p.id, p.cohort_id AS cohorte, p.name AS nombre, p.cf, p.vjudge, p.list_token AS lista,
+    `SELECT p.id, p.cohort_id AS cohorte, p.name AS nombre, p.apodos, p.cf, p.vjudge, p.list_token AS lista,
             CASE WHEN p.address IS NULL THEN '' ELSE 'sí' END AS privado, p.silenciado
        FROM people p ${cohorte !== undefined ? `WHERE p.cohort_id = ${cohorte}` : ""} ORDER BY p.cohort_id, p.id`,
     local,

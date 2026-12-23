@@ -18,6 +18,8 @@ export type Person = {
   id: number;
   cohort_id: number;
   name: string;
+  /** Otros nombres con los que se puede preguntar por ella, separados por comas. */
+  apodos: string;
   list_token: string;
   address: string | null;
   silenciado: number;
@@ -40,12 +42,12 @@ export async function cohortPeople(db: D1Database, cohortId: number): Promise<Pe
 }
 
 /** Las personas de esas cohortes, en una sola consulta (el coach puede tener muchas y D1 limita las consultas). */
-export async function personasDe(db: D1Database, cohorts: Cohort[]): Promise<Pick<Person, "id" | "cohort_id" | "name">[]> {
+export async function personasDe(db: D1Database, cohorts: Cohort[]): Promise<Pick<Person, "id" | "cohort_id" | "name" | "apodos">[]> {
   return (
     await db
-      .prepare("SELECT id, cohort_id, name FROM people WHERE cohort_id IN (SELECT value FROM json_each(?)) ORDER BY cohort_id, id")
+      .prepare("SELECT id, cohort_id, name, apodos FROM people WHERE cohort_id IN (SELECT value FROM json_each(?)) ORDER BY cohort_id, id")
       .bind(JSON.stringify(cohorts.map((c) => c.id)))
-      .all<Pick<Person, "id" | "cohort_id" | "name">>()
+      .all<Pick<Person, "id" | "cohort_id" | "name" | "apodos">>()
   ).results;
 }
 

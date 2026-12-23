@@ -66,7 +66,7 @@ Las personas se reconocen por su dirección opaca (`people.address`). Un descono
 
 - **Sin argumento**, de quien escribe. El coach (`cohorts.coach_address`) no tiene lista: para él es lo mismo que `todos`.
 - **`todos`** da el problema de cada persona con su link, o el ranking en `/progreso` (en el grupo, en 1 línea).
-- **Un nombre** se compara sin mayúsculas ni tildes: primero exacto y, si no hay, por palabra completa (`javier` encuentra a «Javier Pérez»). Si coinciden varias personas, responde por todas.
+- **Un nombre** se compara sin mayúsculas ni tildes: primero exacto, luego por apodo (`people.apodos`) y, si no hay, por palabra completa (`javier` encuentra a «Javier Pérez»). Si coinciden varias personas, responde por todas.
 - **En `/azar`**, el número es el rating: `/azar 1700`, `/azar Mateo 1700`.
 
 **Quién ve a quién:**
@@ -96,6 +96,7 @@ Las personas viven solo en la D1 remota. El repo no tiene datos reales: la migra
 npm run persona -- listar [--cohorte 1]
 npm run persona -- agregar --nombre Ana --lista <token de contest-generator> --cf <handle> --vjudge <handle> --telegram <user id>
 npm run persona -- editar 4 --nombre Anita          # cualquier campo de agregar
+npm run persona -- editar 4 --apodos Ani,Nita       # también responde a esos nombres (reemplaza los anteriores)
 npm run persona -- quitar 4 --confirmar              # borra también sus snapshots
 npm run cohorte -- listar
 npm run cohorte -- crear --nombre Ana --inicio 2026-12-07 --sin-envio 0,6 --modo activo --coach-de 1   # sin grupo: solo reportes privados

@@ -27,6 +27,7 @@ import {
   siguiente,
   silencio,
   sinLista,
+  tieneApodo,
   tituloProblemas,
   unir,
   validarNombre,
@@ -79,10 +80,8 @@ export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubU
     if (!nuevo) return NOMBRE_USO(person!.name);
     const error = validarNombre(nuevo);
     if (error) return error;
-    const ocupado = await db
-      .prepare("SELECT 1 FROM people WHERE cohort_id = ? AND id <> ? AND lower(name) = lower(?)")
-      .bind(person!.cohort_id, person!.id, nuevo)
-      .first();
+    const otros = (await personasDe(db, cohorts)).filter((p) => p.id !== person!.id);
+    const ocupado = otros.some((p) => normalizar(p.name) === normalizar(nuevo) || tieneApodo(p, nuevo));
     if (ocupado) return `Ya hay alguien a quien le digo ${nuevo}. Elige otro.`;
     await db.prepare("UPDATE people SET name = ? WHERE id = ?").bind(nuevo, person!.id).run();
     return NOMBRE_LISTO(nuevo);

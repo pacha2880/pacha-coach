@@ -214,6 +214,30 @@ describe("nombres y números raros", () => {
   });
 });
 
+describe("apodos", () => {
+  beforeEach(async () => {
+    await env.DB.prepare("UPDATE people SET apodos = 'Teo,Matías' WHERE id = 3").run();
+  });
+  it("se pregunta por el apodo y contesta con el nombre, en los tres comandos y con rating", async () => {
+    for (const quien of ["ct_p1", "ct_coach"])
+      for (const c of ["/azar", "/siguiente", "/progreso"]) {
+        const esperado = await cmd(`${c} mateo`, quien, { grupo: "ct_grupo_a" });
+        expect(esperado).toContain("Mateo");
+        for (const a of ["Teo", "TEO", "matias"]) expect(await cmd(`${c} ${a}`, quien, { grupo: "ct_grupo_a" }), a).toBe(esperado);
+      }
+    expect(await cmd("/azar teo 1800", "ct_p1")).toBe(await cmd("/azar mateo 1800", "ct_p1"));
+  });
+  it("el nombre de alguien le gana al apodo de otro, y nadie puede ponerse un apodo ajeno", async () => {
+    await persona(4, 1, "Teo", [1]);
+    expect(await cmd("/siguiente teo", "ct_p1")).toContain("👉 Teo: ");
+    expect(await cmd("/nombre Matias", "ct_p1")).toContain("Ya hay alguien");
+    expect(await cmd("/nombre Matias", "ct_p3")).not.toContain("Ya hay alguien");
+  });
+  it("sin apodos no coincide con nadie de más", () => {
+    expect(buscarPersonas([{ name: "Ana", apodos: "" }], "")).toEqual([]);
+  });
+});
+
 describe("detalles que se notan", () => {
   it("/siguiente y /progreso ignoran el rating en vez de buscar a alguien que se llame «1700»", async () => {
     for (const c of ["/siguiente", "/progreso"]) expect(await cmd(`${c} 1700`, "ct_p1")).toBe(await cmd(c, "ct_p1"));

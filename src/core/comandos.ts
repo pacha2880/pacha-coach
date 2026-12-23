@@ -135,10 +135,12 @@ export function normalizar(s: string): string {
 }
 
 /** Personas con ese nombre exacto; si no hay, las que lo tienen como palabra completa ("javier" → "Javier Pérez"). */
-export function buscarPersonas<T extends { name: string }>(gente: T[], nombre: string): T[] {
+export function buscarPersonas<T extends { name: string; apodos?: string }>(gente: T[], nombre: string): T[] {
   const buscado = normalizar(nombre);
   const exactas = gente.filter((p) => normalizar(p.name) === buscado);
   if (exactas.length) return exactas;
+  const porApodo = buscado ? gente.filter((p) => tieneApodo(p, nombre)) : [];
+  if (porApodo.length) return porApodo;
   const palabras = (s: string) => normalizar(s).split(/[\s-]+/).filter(Boolean);
   const pedidas = palabras(nombre);
   if (!pedidas.length) return [];
@@ -147,6 +149,9 @@ export function buscarPersonas<T extends { name: string }>(gente: T[], nombre: s
     return pedidas.every((x) => suyas.includes(x));
   });
 }
+
+/** ¿Es uno de sus apodos (separados por comas)? */
+export const tieneApodo = (p: { apodos?: string }, nombre: string) => (p.apodos ?? "").split(",").some((a) => normalizar(a) === normalizar(nombre));
 
 /** El argumento de /azar: el número es el rating y lo demás el nombre, en cualquier orden. Más de 5 cifras no es un rating (y repetirlo no cabría en un mensaje). */
 export function separarRating(arg: string): { nombre: string; rating: string | null } {
