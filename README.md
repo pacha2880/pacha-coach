@@ -2,7 +2,7 @@
 
 Bot que cada noche manda al grupo de Telegram el avance de cada persona en su lista de Codeforces, con una frase cuyo tono sale de los datos. Meta: **al menos 1 problema por día**.
 
-Diseño completo: `pacha-hub/docs/RECORDATORIOS.md`. Ese documento manda.
+Diseño inicial: `pacha-hub/docs/RECORDATORIOS.md`. Si no coincide con el código, vale el código.
 
 ```
 contest-generator (Render)  ◄─ fetch ─  pacha-coach (Worker + D1)  ─ /send ─►  pacha-hub  ─►  Telegram
@@ -76,9 +76,7 @@ Las personas se reconocen por su dirección opaca (`people.address`). Un descono
 
 Los datos son del último corte, y la respuesta dice cuál, salvo las de 1 línea del grupo. Si la respuesta pasa de 4096 caracteres (el límite de Telegram), se corta entre personas y lo avisa.
 
-## Pendiente
-
-- **Rutas en el hub:** los comandos de arriba, del grupo y de los privados del bot coach, tienen que ir a pacha-coach, y el resto a pacha-rag. Falta dar de alta `azar` (`npm run route -- pacha-coach --comandos azar --orden 0` en `pacha-hub/`).
+También llegan pedidos en lenguaje natural: «maestro, ¿qué le toca a cada uno?» lo entiende pacha-rag, que devuelve `/siguiente todos`, y el hub lo reenvía aquí como si la persona lo hubiera escrito. Diseño: [`docs/PLAN-maestro-listas.md`](docs/PLAN-maestro-listas.md).
 
 ## Reporte privado (B5)
 
@@ -148,8 +146,13 @@ Hacen falta una cuenta de Cloudflare (`npx wrangler login`), un bot de Telegram 
 
 pacha-rag es opcional: ver su README.
 
-## AI Diligence Statement
+## Deploy
 
+Un push a `main` corre tipos y tests y, si pasan, aplica las migraciones de D1 y despliega (`.github/workflows/deploy.yml`; un cambio solo en `.md` no despliega). Para repetirlo sin un commit: `gh workflow run deploy.yml`.
+
+El repo necesita dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN` (permisos: Workers Scripts y D1 para editar; Workers R2, Vectorize y Account Settings para leer). Los secretos del bot no van ahí: viven en Cloudflare (`npx wrangler secret put …`).
+
+## AI Diligence Statement
 
 In developing pacha-hub, pacha-coach and pacha-rag, the three services behind a Telegram bot for a competitive programming training group, I collaborated extensively with Claude (Anthropic), mainly Claude Opus 5.5, through Claude Code.
 
@@ -160,6 +163,6 @@ The base for this project came from:
 
 Claude assisted with architecture proposals, planning, code, tests, database design, deployment, documentation, message templates and diagrams. I defined the specifications, made the design decisions (including architecture, tone of the messages, schedules and providers), tested the bot in Telegram and reviewed the message phrases. I did not review all of the code line by line; its correctness relies mainly on automated tests, which were also written with AI assistance, and on my testing of the bot's behavior.
 
-The bot itself also uses AI at runtime: open-weight models served by Groq and Cloudflare Workers AI write daily messages and answers, which are not reviewed by a person before being sent. They can be wrong.
+The bot itself also uses AI at runtime: Claude Haiku 5.5 (Anthropic) and open-weight models served by Groq and Cloudflare Workers AI write daily messages and answers, which are not reviewed by a person before being sent. They can be wrong.
 
 While AI assistance was instrumental, I maintain full responsibility for this project, its behavior and how it treats the people who use it. This disclosure is made in the spirit of transparency.
