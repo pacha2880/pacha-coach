@@ -39,6 +39,28 @@ export async function cohortPeople(db: D1Database, cohortId: number): Promise<Pe
   return (await db.prepare("SELECT * FROM people WHERE cohort_id = ? ORDER BY id").bind(cohortId).all<Person>()).results;
 }
 
+/** Las personas de esas cohortes, en una sola consulta (el coach puede tener muchas y D1 limita las consultas). */
+export async function personasDe(db: D1Database, cohorts: Cohort[]): Promise<Pick<Person, "id" | "cohort_id" | "name">[]> {
+  return (
+    await db
+      .prepare("SELECT id, cohort_id, name FROM people WHERE cohort_id IN (SELECT value FROM json_each(?)) ORDER BY cohort_id, id")
+      .bind(JSON.stringify(cohorts.map((c) => c.id)))
+      .all<Pick<Person, "id" | "cohort_id" | "name">>()
+  ).results;
+}
+
+/** Fecha del último snapshot de cada cohorte. La que no tiene ninguno no aparece. */
+export async function ultimosCortes(db: D1Database, cohorts: Cohort[]): Promise<Map<number, string>> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.cohort_id, MAX(s.fecha) AS fecha FROM snapshots s JOIN people p ON p.id = s.person_id
+        WHERE p.cohort_id IN (SELECT value FROM json_each(?)) GROUP BY p.cohort_id`,
+    )
+    .bind(JSON.stringify(cohorts.map((c) => c.id)))
+    .all<{ cohort_id: number; fecha: string }>();
+  return new Map(results.map((r) => [r.cohort_id, r.fecha]));
+}
+
 /** Arma la entrada del núcleo: ítems y snapshots de cada persona hasta `fecha`. */
 export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string): Promise<CohortInput> {
   const people = await cohortPeople(db, cohort.id);

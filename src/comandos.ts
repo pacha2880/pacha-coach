@@ -1,38 +1,61 @@
 import type { Hub, HubUpdate } from "./adapters/hub";
 import {
+  GRUPO_AJENO,
+  GRUPO_SIN_COHORTE,
+  MAX_TELEGRAM,
   NOMBRE_LISTO,
   NOMBRE_USO,
   NO_REGISTRADO,
-  argumento,
-  validarNombre,
   SILENCIO_EN_GRUPO,
-  silencio,
+  SIN_CORTE,
+  SIN_LISTA,
+  argumento,
   bienvenidaPrivada,
+  bloqueProblemas,
+  bloqueRanking,
+  buscarPersonas,
   info,
+  lineaRanking,
+  noConozco,
+  normalizar,
   parsearComando,
+  problemaDe,
+  progresoDe,
   progresoGrupo,
   progresoPrivado,
-  resumenCoach,
+  separarRating,
   siguiente,
+  silencio,
+  sinLista,
+  tituloProblemas,
+  unir,
+  validarNombre,
+  type Bloque,
   type CohortInfo,
+  type Pedido,
 } from "./core/comandos";
-import { cohortMetrics } from "./core/metrics";
-import { diasSinEnvio, loadCohortInput, type Cohort, type Person } from "./db";
+import { cohortMetrics, type CohortMetrics } from "./core/metrics";
+import { diasSinEnvio, loadCohortInput, ultimosCortes, personasDe, type Cohort, type Person } from "./db";
 
 /**
  * Responde los comandos de pacha-coach desde D1, sin despertar Render.
  * Devuelve el texto de la respuesta, o null si no hay que contestar (texto libre, menciones,
  * o alguien no registrado escribiendo en un grupo).
  */
-export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubUpdate>): Promise<string | null> {
+export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubUpdate>, rnd: () => number = Math.random): Promise<string | null> {
   const cmd = parsearComando(u.texto);
   if (!cmd || !u.remitente) return null;
   const enGrupo = u.chat_tipo !== "private";
 
   const person = await db.prepare("SELECT * FROM people WHERE address = ?").bind(u.remitente).first<Person>();
-  const cohort = person
-    ? await db.prepare("SELECT * FROM cohorts WHERE id = ?").bind(person.cohort_id).first<Cohort>()
-    : await db.prepare("SELECT * FROM cohorts WHERE coach_address = ? AND activa = 1 ORDER BY id").bind(u.remitente).first<Cohort>();
+  // La cohorte del alumno, o todas las activas del coach.
+  const cohorts = (
+    person
+      ? await db.prepare("SELECT * FROM cohorts WHERE id = ?").bind(person.cohort_id).all<Cohort>()
+      : await db.prepare("SELECT * FROM cohorts WHERE coach_address = ? AND activa = 1 ORDER BY id").bind(u.remitente).all<Cohort>()
+  ).results;
+  // Con varias, para /info manda la del grupo donde escribe.
+  const cohort = cohorts.find((x) => enGrupo && x.group_address === u.chat) ?? cohorts[0];
   const esCoach = !person && !!cohort;
 
   if (!person && !esCoach) {
@@ -73,23 +96,86 @@ export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubU
     return silencio(r!.silenciado === 1);
   }
 
-  const c: CohortInfo = { horaEnvio: cohort!.hora_envio, meta: cohort!.meta_por_dia, diasSinEnvio: diasSinEnvio(cohort!) };
-  if (cmd === "info") return info(c, enGrupo);
+  if (cmd === "info") return info(infoDe(cohort), enGrupo);
+  return responderLista(db, { cmd, texto: u.texto, chat: u.chat, enGrupo, person, cohorts, rnd });
+}
 
-  const ultimo = await db
-    .prepare("SELECT MAX(s.fecha) AS f FROM snapshots s JOIN people p ON p.id = s.person_id WHERE p.cohort_id = ?")
-    .bind(cohort!.id)
-    .first<{ f: string | null }>();
-  if (!ultimo?.f) return `Todavía no tengo datos: el primer corte es hoy a las ${c.horaEnvio}.`;
-  const m = cohortMetrics(await loadCohortInput(db, cohort!, ultimo.f));
+const infoDe = (cohort: Cohort): CohortInfo => ({ horaEnvio: cohort.hora_envio, meta: cohort.meta_por_dia, diasSinEnvio: diasSinEnvio(cohort) });
 
-  if (esCoach) {
-    if (enGrupo) return `📋 ${m.ranking.map((p) => `${p.name} ${p.solved}/${p.total}`).join(" · ")}`;
-    return cmd === "siguiente" ? `Tú no tienes lista, coach 😄\n\n${resumenCoach(m, c)}` : resumenCoach(m, c);
+type Consulta = {
+  cmd: "start" | "progreso" | "siguiente" | "azar";
+  texto: string | null | undefined;
+  chat: string | undefined;
+  enGrupo: boolean;
+  /** null si pregunta el coach. */
+  person: Person | null;
+  cohorts: Cohort[];
+  rnd: () => number;
+};
+
+/** /progreso, /siguiente y /azar (y /start, que nunca lleva argumento): de quién se pregunta y su respuesta. */
+async function responderLista(db: D1Database, q: Consulta): Promise<string> {
+  const { cmd, enGrupo, person, cohorts } = q;
+  const arg = cmd === "start" ? "" : argumento(q.texto);
+  const { nombre, rating } = cmd === "azar" ? separarRating(arg) : { nombre: arg, rating: null };
+  const pideTodos = normalizar(nombre) === "todos" || (!person && !nombre); // el coach no tiene lista propia
+  const pedido: Pedido = cmd === "azar" ? { cmd, rating, rnd: q.rnd } : { cmd: "siguiente" };
+
+  // Las cohortes que se pueden mostrar enteras en este chat: en un grupo, solo la suya.
+  const deAqui = cohorts.filter((x) => (enGrupo ? !!x.group_address && x.group_address === q.chat : true));
+  const gente = await personasDe(db, cohorts);
+  // Un alumno ve a su cohorte; si es individual (sin grupo) o escribe en un grupo ajeno, solo a sí mismo.
+  const veCohorte = !person || (!!cohorts[0].group_address && deAqui.length > 0);
+  const visibles = veCohorte ? gente : gente.filter((p) => p.id === person.id);
+  const mostrables = person ? visibles : visibles.filter((p) => deAqui.some((x) => x.id === p.cohort_id));
+
+  let elegidos = mostrables;
+  if (!pideTodos) {
+    // Primero la gente de este chat: en un grupo, «Mateo» es el de ese grupo y no un tocayo de otra cohorte del coach.
+    const aqui = nombre ? buscarPersonas(mostrables, nombre) : visibles.filter((p) => p.id === person!.id);
+    elegidos = aqui.length ? aqui : buscarPersonas(visibles, nombre);
+  }
+  if (!person && pideTodos && !deAqui.length) return GRUPO_SIN_COHORTE;
+  if (!veCohorte && enGrupo && cohorts[0].group_address && (pideTodos || !elegidos.length)) return GRUPO_AJENO;
+  if (!pideTodos && !elegidos.length) return noConozco(nombre, mostrables.map((p) => p.name));
+
+  const ids = new Set(elegidos.map((p) => p.id));
+  const alcance = pideTodos ? (person ? cohorts : deAqui) : cohorts.filter((x) => elegidos.some((p) => p.cohort_id === x.id));
+  const cortes = await ultimosCortes(db, alcance);
+  const grupos = await Promise.all(
+    alcance.map(async (cohort) => {
+      const fecha = cortes.get(cohort.id);
+      return { cohort, c: infoDe(cohort), m: fecha ? cohortMetrics(await loadCohortInput(db, cohort, fecha)) : null };
+    }),
+  );
+
+  // Una sola persona: ella misma, o alguien por su nombre.
+  const propio = !!person && elegidos.length === 1 && elegidos[0].id === person.id;
+  if (propio || (!pideTodos && elegidos.length === 1)) {
+    const { c, m } = grupos[0];
+    if (!m) return SIN_CORTE(c, propio ? undefined : elegidos[0].name);
+    const p = m.people.find((x) => x.id === elegidos[0].id)!;
+    if (cmd === "azar" || (cmd === "siguiente" && !propio)) return problemaDe(p, m, c, pedido, propio, enGrupo);
+    if (!propio) return progresoDe(p, m, c, enGrupo);
+    if (nombre && sinLista(p)) return SIN_LISTA(c);
+    if (cmd === "siguiente") return siguiente(p, m, c, enGrupo);
+    if (enGrupo) return progresoGrupo(p, m);
+    return cmd === "start" ? bienvenidaPrivada(p, c) : progresoPrivado(p, m, c);
   }
 
-  const p = m.people.find((x) => x.id === person!.id)!;
-  if (cmd === "siguiente") return siguiente(p, m, c, enGrupo);
-  if (enGrupo) return progresoGrupo(p, m);
-  return cmd === "start" ? bienvenidaPrivada(p, c) : progresoPrivado(p, m, c);
+  const varias = grupos.length > 1;
+  const problemas = cmd === "siguiente" || cmd === "azar";
+  if (!varias && !grupos[0].m) return SIN_CORTE(grupos[0].c);
+  const bloque = (m: CohortMetrics | null, c: CohortInfo): Bloque => {
+    if (!m) return { cabeza: "", entradas: [SIN_CORTE(c)], sep: "\n", pie: "" };
+    if (problemas) return bloqueProblemas(m, c, pedido, ids);
+    return enGrupo && !varias ? lineaRanking(m, ids) : bloqueRanking(m, c, ids);
+  };
+  const bloques = grupos.map(({ cohort, c, m }, i) => {
+    const b = bloque(m, c);
+    const titulo = problemas && i === 0 ? `${tituloProblemas(pedido)}${varias ? "\n\n" : "\n"}` : "";
+    return { ...b, cabeza: `${titulo}${varias ? `👥 ${cohort.name}\n` : ""}${b.cabeza}` };
+  });
+  // El hub junta la respuesta de /start con la de pacha-rag en un solo mensaje: se le deja lugar.
+  return unir(bloques, cmd === "start" ? 3000 : MAX_TELEGRAM);
 }

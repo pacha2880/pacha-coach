@@ -48,21 +48,38 @@ Escribe también `simulacion.md` (no se commitea).
 
 ## Comandos (B6)
 
-Llegan del hub firmados a `POST /hub/callback` y se responden desde D1, sin despertar Render. Solo estos 4; el texto libre y las menciones devuelven 204 (las contesta pacha-rag).
+Llegan del hub firmados a `POST /hub/callback` y se responden desde D1, sin despertar Render. Solo estos; el texto libre y las menciones devuelven 204 (las contesta pacha-rag).
 
 | Comando | En privado | En el grupo |
 |---|---|---|
 | `/start` | Saludo, avance y próximo problema | Igual que /progreso |
 | `/info` | Cómo funciona: meta, hora, fin de semana, corte de las 21:00 | 1 línea |
-| `/progreso` | Avance completo: racha, días sin resolver, proyección, bandas | 1 línea con el puesto |
-| `/siguiente` | Próximo problema sin resolver, con link | 1 línea con link |
+| `/progreso [todos\|nombre]` | Avance completo: racha, días sin resolver, proyección, bandas | 1 línea con el puesto |
+| `/siguiente [todos\|nombre]` | Próximo problema sin resolver, con link | 1 línea con link |
+| `/azar [todos\|nombre] [rating]` | Un problema sin resolver al azar, con link | 1 línea con link |
+| `/nombre [nuevo]` | Cómo le dice el bot | 1 línea |
 | `/silencio` | Apaga o prende su reporte privado (`people.silenciado`) | 1 línea: es solo por privado |
 
-Las personas se reconocen por su dirección opaca (`people.address`). El coach (`cohorts.coach_address`) recibe el ranking. Un desconocido en privado recibe "no te tengo registrado" y se avisa al coach; en el grupo se lo ignora. `/start` también lo recibe pacha-rag: el hub junta las dos respuestas, así que aquí no se menciona al RAG.
+Las personas se reconocen por su dirección opaca (`people.address`). Un desconocido en privado recibe "no te tengo registrado" y se avisa al coach; en el grupo se lo ignora. `/start` también lo recibe pacha-rag: el hub junta las dos respuestas, así que aquí no se menciona al RAG.
+
+**De quién se responde** en `/progreso`, `/siguiente` y `/azar`:
+
+- **Sin argumento**, de quien escribe. El coach (`cohorts.coach_address`) no tiene lista: para él es lo mismo que `todos`.
+- **`todos`** da el problema de cada persona con su link, o el ranking en `/progreso` (en el grupo, en 1 línea).
+- **Un nombre** se compara sin mayúsculas ni tildes: primero exacto y, si no hay, por palabra completa (`javier` encuentra a «Javier Pérez»). Si coinciden varias personas, responde por todas.
+- **En `/azar`**, el número es el rating: `/azar 1700`, `/azar Mateo 1700`.
+
+**Quién ve a quién:**
+
+- Un alumno ve solo a su cohorte. Si es individual (cohorte sin grupo), solo a sí mismo; si escribe en el grupo de otra cohorte, también.
+- El coach puede nombrar a cualquiera de sus cohortes activas; en un grupo se busca primero en la cohorte de ese grupo. Con `todos`, en un grupo ve la cohorte de ese grupo (si no es de ninguna, se le pide que pregunte por privado), y por privado todas, cada una con su nombre.
+
+Los datos son del último corte, y la respuesta dice cuál, salvo las de 1 línea del grupo. Si la respuesta pasa de 4096 caracteres (el límite de Telegram), se corta entre personas y lo avisa.
 
 ## Pendiente
 
-- **Rutas en el hub:** los 4 comandos del grupo y de los privados del bot coach tienen que ir a pacha-coach, y el resto a pacha-rag.
+- **Rutas en el hub:** los comandos de arriba, del grupo y de los privados del bot coach, tienen que ir a pacha-coach, y el resto a pacha-rag. Falta dar de alta `azar` (`npm run route -- pacha-coach --comandos azar --orden 0` en `pacha-hub/`).
+
 ## Reporte privado (B5)
 
 Sale junto con el mensaje del grupo (de lunes a viernes), con plantillas y sin LLM: cómo le fue en el período, racha o días sin resolver, cuánto le falta para ir al día y su próximo problema con link.
@@ -120,7 +137,7 @@ Hacen falta una cuenta de Cloudflare (`npx wrangler login`), un bot de Telegram 
    ```bash
    npm run route -- pacha-coach --chat <chat_id del grupo>
    npm run route -- pacha-coach --privados
-   npm run route -- pacha-coach --comandos start,info,progreso,siguiente,silencio --orden 0
+   npm run route -- pacha-coach --comandos start,info,progreso,siguiente,azar,silencio,nombre --orden 0
    npm run contact -- pacha-coach --chat <chat_id del grupo>     # → ct_… del grupo
    npm run contact -- pacha-coach --chat <tu user id>            # → ct_… de tu privado
    ```

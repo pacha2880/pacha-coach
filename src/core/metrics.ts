@@ -34,7 +34,11 @@ export type PersonMetrics = {
   bandas: Banda[];
   bandasCerradasHoy: string[];
   primerRatingHoy: string[];
+  /** Los ítems sin resolver, en el orden de la lista. */
+  pendientes: Item[];
   siguiente: Item | null;
+  /** Fecha del snapshot que se está usando: anterior a hoy si hoy no se pudo leer la lista; null si nunca. */
+  datosDe: string | null;
   /** Banda de lo último que resolvió (para "visto por última vez resolviendo un 1700"). */
   ultimoRating: string | null;
 };
@@ -149,6 +153,7 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
   }
 
   const terminado = total > 0 && solved >= total;
+  const pendientes = p.items.filter((it) => !solvedSet.has(it.key));
   return {
     id: p.id,
     name: p.name,
@@ -171,7 +176,9 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
     bandas: bNow,
     bandasCerradasHoy,
     primerRatingHoy,
-    siguiente: p.items.find((it) => !solvedSet.has(it.key)) ?? null,
+    pendientes,
+    siguiente: pendientes[0] ?? null,
+    datosDe: last?.fecha ?? null,
     ultimoRating,
   };
 }

@@ -25,7 +25,7 @@ export default {
       } catch {
         return new Response("body inválido", { status: 400 });
       }
-      // Solo /start, /info, /progreso y /siguiente. El texto libre y las menciones no son de pacha-coach.
+      // Solo los de COMANDOS. El texto libre y las menciones no son de pacha-coach.
       const texto = await responderComando(env.DB, hubDe(env), update);
       return texto ? Response.json({ texto }) : new Response(null, { status: 204 });
     }
