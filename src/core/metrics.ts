@@ -29,7 +29,7 @@ export type PersonMetrics = {
   racha: number;
   /** Fecha estimada en que termina la lista a su ritmo, o null si va en 0. */
   proyeccion: string | null;
-  /** Cuántos le faltan para ir al ritmo de la meta desde el día 1. */
+  /** Cuántos le faltan para ir al ritmo de la meta desde el día 1 (de la cohorte, o de su lista si ya terminó una). */
   faltanParaRitmo: number;
   bandas: Banda[];
   bandasCerradasHoy: string[];
@@ -142,8 +142,11 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
   let racha = 0;
   for (let i = ds.length - 1, f = fecha; i >= 0 && ds[i].fecha === f && ds[i].nuevos.length >= meta; i--, f = addDays(f, -1)) racha++;
 
+  // El ritmo se mide desde el día 1 de la cohorte; en una segunda lista, desde que la recibió.
+  const diaLista = p.otraLista ? diffDays(fecha, p.otraLista.desde) + 1 : dia;
+  const hechos = solved - (p.otraLista?.yaResueltos ?? 0);
   const restantes = total - solved;
-  const ritmo = solved / Math.max(dia, 1);
+  const ritmo = hechos / Math.max(diaLista, 1);
   const proyeccion = restantes <= 0 ? fecha : ritmo > 0 ? addDays(fecha, Math.ceil(restantes / ritmo)) : null;
 
   let ultimoRating: string | null = null;
@@ -172,7 +175,7 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
     diasSinResolver,
     racha,
     proyeccion,
-    faltanParaRitmo: Math.max(0, dia * meta - solved),
+    faltanParaRitmo: Math.max(0, diaLista * meta - hechos),
     bandas: bNow,
     bandasCerradasHoy,
     primerRatingHoy,

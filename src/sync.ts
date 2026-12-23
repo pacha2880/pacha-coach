@@ -22,8 +22,9 @@ export async function syncCohort(db: D1Database, source: ListSource, cohort: Coh
       const terminado = list.items.length > 0 && list.solved.length >= list.items.length;
       await db.batch([
         db
-          .prepare("UPDATE people SET items_json = ?, terminado_en = COALESCE(terminado_en, ?) WHERE id = ?")
-          .bind(JSON.stringify(list.items), terminado ? fecha : null, p.id),
+          // Si ya no está completa es que le dieron otra (las marcas de una lista nunca retroceden): vuelve al ranking.
+          .prepare("UPDATE people SET items_json = ?, terminado_en = CASE WHEN ? THEN COALESCE(terminado_en, ?) END WHERE id = ?")
+          .bind(JSON.stringify(list.items), terminado ? 1 : 0, fecha, p.id),
         db
           .prepare(
             `INSERT INTO snapshots (person_id, fecha, solved_json, solved, total) VALUES (?, ?, ?, ?, ?)

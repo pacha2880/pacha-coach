@@ -4,6 +4,9 @@ import fixture from "./fixtures/lista-ejemplo.json";
 import { contestGeneratorSource, parseList, type ListData, type ListSource } from "../src/adapters/lists";
 import { activeCohorts, loadCohortInput } from "../src/db";
 import { syncCohort } from "../src/sync";
+import { reportePrivado } from "../src/core/comandos";
+import { encabezado } from "../src/core/header";
+import { cohortMetrics } from "../src/core/metrics";
 import { dueFecha, localNow } from "../src/core/time";
 
 const noSleep = async () => {};
@@ -113,9 +116,9 @@ describe("syncCohort", () => {
     await syncCohort(env.DB, fakeSource({ "demoLista0000001": lista("A", "B", "C"), "demoLista0000002": lista(), demoLista0000003: lista() }), cohort, "2026-11-29");
     const p = await env.DB.prepare("SELECT terminado_en FROM people WHERE name = 'Andrea'").first<any>();
     expect(p.terminado_en).toBe("2026-11-29");
-    // Ese mismo día todavía está en el ranking (se festeja); desde mañana ya no.
-    expect((await loadCohortInput(env.DB, cohort, "2026-11-29")).people[0].terminadoEn).toBeNull();
-    expect((await loadCohortInput(env.DB, cohort, "2026-11-30")).people[0].terminadoEn).toBe("2026-11-29");
+    // Sigue en el ranking hasta el mensaje que lo festeja: terminó un domingo, así que el del lunes.
+    for (const f of ["2026-11-29", "2026-11-30"]) expect((await loadCohortInput(env.DB, cohort, f)).people[0].terminadoEn, f).toBeNull();
+    expect((await loadCohortInput(env.DB, cohort, "2026-12-01")).people[0].terminadoEn).toBe("2026-11-29");
   });
 });
 
@@ -125,5 +128,73 @@ describe("hora de envío por cohorte", () => {
     expect(localNow(now, "America/La_Paz")).toEqual({ fecha: "2026-11-29", hhmm: "21:00" });
     expect(dueFecha(now, "21:00", "America/La_Paz")).toBe("2026-11-29");
     expect(dueFecha(new Date("2026-11-30T00:55:00Z"), "21:00", "America/La_Paz")).toBeNull();
+  });
+});
+
+describe("quien termina su lista y recibe otra", () => {
+  const nueva = (...solved: string[]): ListData => ({ items: ["X", "Y", "Z"].map((k) => ({ key: k, label: "1800", name: k, url: "" })), solved });
+
+  /** Corre el corte de cada fecha con lo que tenía Andrea; los otros dos van siempre igual. Devuelve las métricas del último día. */
+  async function dias(porDia: Record<string, ListData>, finde = "") {
+    const cohort = { ...(await activeCohorts(env.DB))[0], fecha_inicio: "2026-11-01", dias_sin_envio: finde };
+    let fecha = "";
+    for (const [f, a] of Object.entries(porDia))
+      await syncCohort(env.DB, fakeSource({ demoLista0000001: a, demoLista0000002: lista("A", "B"), demoLista0000003: lista("A") }), cohort, (fecha = f));
+    const m = cohortMetrics(await loadCohortInput(env.DB, cohort, fecha));
+    return { m, p: m.people.find((x) => x.name === "Andrea")! };
+  }
+  beforeEach(async () => {
+    await env.DB.exec("DELETE FROM snapshots; UPDATE people SET items_json = NULL, terminado_en = NULL;");
+  });
+  const MAR = "2026-12-01", MIE = "2026-12-02", JUE = "2026-12-03", VIE = "2026-12-04";
+
+  it("mientras no tenga otra, sigue fuera", async () => {
+    const { m, p } = await dias({ [MAR]: lista("A"), [MIE]: lista("A", "B", "C"), [JUE]: lista("A", "B", "C") });
+    expect(m.ranking).not.toContain(p);
+    expect(reportePrivado(p, m)).toBeNull();
+  });
+
+  it("vuelve al ranking y al reporte el primer día, sin reclamos ni adelantos falsos", async () => {
+    const { m, p } = await dias({ [MAR]: lista("A"), [MIE]: lista("A", "B", "C"), [JUE]: nueva() });
+    expect(m.ranking).toContain(p);
+    expect(p).toMatchObject({ baseline: true, solved: 0, total: 3, diasSinResolver: 0, faltanParaRitmo: 1 });
+    expect(m.noCumplieron).not.toContain(p);
+    expect(m.adelantos).toEqual([]);
+    expect(encabezado(m)).toContain("📊 Andrea · 0/3");
+    expect(reportePrivado(p, m)).toContain("📬 Arrancamos: llevas 0/3.");
+  });
+
+  it("desde el segundo día se mide solo la lista nueva", async () => {
+    const { m, p } = await dias({ [MIE]: lista("A", "B", "C"), [JUE]: nueva(), [VIE]: nueva("X") });
+    expect(p).toMatchObject({ cumplio: true, solvedAntes: 0, faltanParaRitmo: 1, racha: 1, fueraDelRanking: false });
+    expect(p.hoy.map((i) => i.key)).toEqual(["X"]);
+    expect(m.adelantos).toEqual([]);
+  });
+
+  it("si le agregan problemas a la misma lista, los ya resueltos no inflan el ritmo", async () => {
+    const mas = (...solved: string[]): ListData => ({ items: [...items, ...nueva().items], solved });
+    const { p } = await dias({ [MIE]: lista("A", "B", "C"), [JUE]: mas("A", "B", "C"), [VIE]: mas("A", "B", "C", "X") });
+    expect(p).toMatchObject({ solved: 4, total: 6, faltanParaRitmo: 1, fueraDelRanking: false, proyeccion: "2026-12-08" });
+  });
+
+  it("al terminar la segunda también se festeja, y después sale otra vez", async () => {
+    const hasta = { [MAR]: lista("A", "B", "C"), [MIE]: nueva("X"), [JUE]: nueva("X", "Y", "Z") };
+    const { m, p } = await dias(hasta);
+    expect(p).toMatchObject({ terminoHoy: true, fueraDelRanking: false });
+    expect(m.hayEvento).toBe(true);
+    expect((await dias({ [VIE]: nueva("X", "Y", "Z") })).p.fueraDelRanking).toBe(true);
+  });
+
+  it("si la termina en fin de semana sin mensajes, se festeja el lunes y desde el martes sale", async () => {
+    const V = "2026-12-04", S = "2026-12-05", D = "2026-12-06", L = "2026-12-07", M = "2026-12-08";
+    const lunes = await dias({ [V]: lista("A"), [S]: lista("A", "B", "C"), [D]: lista("A", "B", "C"), [L]: lista("A", "B", "C") }, "0,6");
+    expect(lunes.p).toMatchObject({ terminoHoy: true, fueraDelRanking: false });
+    expect(reportePrivado(lunes.p, lunes.m)).toContain("¡Terminaste la lista!");
+    expect((await dias({ [M]: lista("A", "B", "C") }, "0,6")).p.fueraDelRanking).toBe(true);
+  });
+
+  it("si la termina el viernes, el lunes no se repite el festejo", async () => {
+    const { p } = await dias({ "2026-12-03": lista("A"), "2026-12-04": lista("A", "B", "C"), "2026-12-05": lista("A", "B", "C"), "2026-12-07": lista("A", "B", "C") }, "0,6");
+    expect(p).toMatchObject({ terminoHoy: false, fueraDelRanking: true });
   });
 });

@@ -12,6 +12,8 @@ export type PersonInput = {
   dataOk: boolean;
   /** Fecha en que terminó la lista, si la terminó antes de hoy. Sale del ranking. */
   terminadoEn?: string | null;
+  /** Si ya terminó una lista y esta es otra: su primer día, y cuántos de esta ya traía resueltos de la anterior. */
+  otraLista?: { desde: string; yaResueltos: number } | null;
 };
 
 export type CohortInput = {

@@ -207,10 +207,10 @@ describe("nombres y números raros", () => {
   it("un número larguísimo no deja la respuesta fuera del límite de Telegram", async () => {
     for (const c of ["/azar", "/azar todos"]) expect((await cmd(`${c} ${"9".repeat(4080)}`, "ct_p1"))!.length).toBeLessThan(200);
   });
-  it("quien terminó y ya tiene otra lista no figura como que terminó", async () => {
-    await persona(4, 1, "Luis", [1], { terminado: "2026-11-20" });
-    expect(await cmd("/progreso todos", "ct_p1")).toContain("3. José Pérez · 1/10\nLuis · 1/10\n\n(corte");
-    expect(await cmd("/progreso todos", "ct_p1", { grupo: "ct_grupo_a" })).toBe("📋 Andrea 3/10 · Mateo 2/10 · José Pérez 1/10 · Luis 1/10");
+  it("quien terminó la lista va aparte, sin puesto", async () => {
+    await persona(4, 1, "Luis", TODOS, { terminado: "2026-11-20" });
+    expect(await cmd("/progreso todos", "ct_p1")).toContain("3. José Pérez · 1/10\n🏁 Luis terminó la lista\n\n(corte");
+    expect(await cmd("/progreso todos", "ct_p1", { grupo: "ct_grupo_a" })).toBe("📋 Andrea 3/10 · Mateo 2/10 · José Pérez 1/10 · Luis 10/10 🏁 terminó");
   });
 });
 

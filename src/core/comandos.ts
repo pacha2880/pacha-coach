@@ -249,8 +249,7 @@ export function bloqueRanking(m: CohortMetrics, c: CohortInfo, ids: Set<number>)
       datosViejos(p, m),
     ].filter(Boolean).join(" · ");
   const conPuesto = m.ranking.filter((p) => !sinLista(p)).map((p, i) => ({ p, texto: `${i + 1}. ${linea(p)}` }));
-  // Quien terminó y ya tiene otra lista sigue fuera del ranking, pero no se dice que terminó.
-  const fuera = m.people.filter((p) => p.fueraDelRanking && !sinLista(p)).map((p) => ({ p, texto: terminada(p) ? `🏁 ${p.name} terminó la lista` : linea(p) }));
+  const fuera = m.people.filter((p) => p.fueraDelRanking && !sinLista(p)).map((p) => ({ p, texto: `🏁 ${p.name} terminó la lista` }));
   const sin = m.people.filter(sinLista).map((p) => ({ p, texto: `❔ ${p.name} · todavía no tengo su lista` }));
   return {
     cabeza: `📋 Día ${m.dia}\n`,

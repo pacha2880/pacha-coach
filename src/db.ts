@@ -1,3 +1,5 @@
+import { ventanaDe } from "./core/metrics";
+import { addDays } from "./core/time";
 import type { CohortInput, Item, PersonInput } from "./core/types";
 
 export type Cohort = {
@@ -69,23 +71,30 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
   const rows = (
     await db
       .prepare(
-        `SELECT s.person_id, s.fecha, s.solved_json FROM snapshots s JOIN people p ON p.id = s.person_id
+        `SELECT s.person_id, s.fecha, s.solved_json, s.total > 0 AND s.solved >= s.total AS completa FROM snapshots s JOIN people p ON p.id = s.person_id
           WHERE p.cohort_id = ? AND s.fecha <= ? ORDER BY s.fecha`,
       )
       .bind(cohort.id, fecha)
-      .all<{ person_id: number; fecha: string; solved_json: string }>()
+      .all<{ person_id: number; fecha: string; solved_json: string; completa: number }>()
   ).results;
+  // Quien terminó sale del ranking recién después del mensaje que lo festeja: el del lunes, si terminó en fin de semana.
+  const yaFestejado = addDays(fecha, -ventanaDe(fecha, diasSinEnvio(cohort)));
   const input: PersonInput[] = people.map((p) => {
-    const history = rows
-      .filter((r) => r.person_id === p.id)
-      .map((r) => ({ fecha: r.fecha, solved: JSON.parse(r.solved_json) as string[] }));
+    const suyos = rows.filter((r) => r.person_id === p.id).map((r) => ({ fecha: r.fecha, solved: JSON.parse(r.solved_json) as string[], completa: !!r.completa }));
+    // Si ya había terminado una lista, los snapshots de esa no cuentan para la que tiene ahora.
+    let i = suyos.length - 1;
+    while (suyos[i]?.completa) i--; // la de ahora también puede estar terminada
+    while (i >= 0 && !suyos[i].completa) i--;
+    const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
+    const antes = new Set(suyos[i]?.solved);
     return {
       id: p.id,
       name: p.name,
       items: p.items_json ? (JSON.parse(p.items_json) as Item[]) : [],
       history,
       dataOk: history.at(-1)?.fecha === fecha,
-      terminadoEn: p.terminado_en && p.terminado_en < fecha ? p.terminado_en : null,
+      terminadoEn: p.terminado_en && p.terminado_en <= yaFestejado ? p.terminado_en : null,
+      otraLista: i >= 0 ? { desde: history[0].fecha, yaResueltos: history[0].solved.filter((k) => antes.has(k)).length } : null,
     };
   });
   return { fecha, fechaInicio: cohort.fecha_inicio, metaPorDia: cohort.meta_por_dia, people: input, diasSinEnvio: diasSinEnvio(cohort) };
