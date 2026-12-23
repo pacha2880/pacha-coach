@@ -8,7 +8,7 @@ import {
   NO_REGISTRADO,
   SILENCIO_EN_GRUPO,
   SIN_CORTE,
-  SIN_LISTA,
+  sinDatos,
   argumento,
   bienvenidaPrivada,
   bloqueProblemas,
@@ -142,30 +142,32 @@ async function responderLista(db: D1Database, q: Consulta): Promise<string> {
 
   const ids = new Set(elegidos.map((p) => p.id));
   const alcance = pideTodos ? (person ? cohorts : deAqui) : cohorts.filter((x) => elegidos.some((p) => p.cohort_id === x.id));
+  // Una sola persona: ella misma, o alguien por su nombre.
+  const propio = !!person && elegidos.length === 1 && elegidos[0].id === person.id;
+  const problemas = cmd === "siguiente" || cmd === "azar";
   const cortes = await ultimosCortes(db, alcance);
   const grupos = await Promise.all(
     alcance.map(async (cohort) => {
       const fecha = cortes.get(cohort.id);
-      return { cohort, c: infoDe(cohort), m: fecha ? cohortMetrics(await loadCohortInput(db, cohort, fecha)) : null };
+      const m = cohortMetrics(await loadCohortInput(db, cohort, fecha ?? cohort.fecha_inicio));
+      // Sin ningún corte no hay avance que contar, pero si ya tiene la lista puede dar problemas.
+      const sirve = !!fecha || ((problemas || (cmd === "start" && propio && !enGrupo)) && m.people.some((p) => ids.has(p.id) && p.total > 0));
+      return { cohort, c: infoDe(cohort), m: sirve ? m : null };
     }),
   );
-
-  // Una sola persona: ella misma, o alguien por su nombre.
-  const propio = !!person && elegidos.length === 1 && elegidos[0].id === person.id;
   if (propio || (!pideTodos && elegidos.length === 1)) {
     const { c, m } = grupos[0];
     if (!m) return SIN_CORTE(c, propio ? undefined : elegidos[0].name);
     const p = m.people.find((x) => x.id === elegidos[0].id)!;
     if (cmd === "azar" || (cmd === "siguiente" && !propio)) return problemaDe(p, m, c, pedido, propio, enGrupo);
     if (!propio) return progresoDe(p, m, c, enGrupo);
-    if (sinLista(p) && (cmd !== "start" || enGrupo)) return SIN_LISTA(c, enGrupo ? p.name : undefined);
-    if (cmd === "siguiente") return siguiente(p, m, c, enGrupo);
+    if (cmd === "siguiente" && p.total > 0) return siguiente(p, m, c, enGrupo);
+    if (sinLista(p) && (cmd !== "start" || enGrupo)) return sinDatos(p, c, enGrupo ? p.name : undefined);
     if (enGrupo) return progresoGrupo(p, m);
     return cmd === "start" ? bienvenidaPrivada(p, c) : progresoPrivado(p, m, c);
   }
 
   const varias = grupos.length > 1;
-  const problemas = cmd === "siguiente" || cmd === "azar";
   if (!varias && !grupos[0].m) return SIN_CORTE(grupos[0].c);
   const bloque = (m: CohortMetrics | null, c: CohortInfo): Bloque => {
     if (!m) return { cabeza: "", entradas: [SIN_CORTE(c)], sep: "\n", pie: "" };

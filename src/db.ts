@@ -91,10 +91,14 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
     while (i >= 0 && !suyos[i].completa) i--;
     const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
     const antes = new Set(suyos[i]?.solved);
+    const items = p.items_json ? (JSON.parse(p.items_json) as Item[]) : [];
+    // Le cambiaron la lista después del último corte (persona.ts la copia al asignarla): esos resueltos son de la anterior.
+    const claves = new Set(items.map((it) => it.key));
+    if (history.at(-1)?.solved.some((k) => !claves.has(k))) return { id: p.id, name: p.name, items, history: [], dataOk: false, terminadoEn: null, otraLista: null };
     return {
       id: p.id,
       name: p.name,
-      items: p.items_json ? (JSON.parse(p.items_json) as Item[]) : [],
+      items,
       history,
       dataOk: history.at(-1)?.fecha === fecha,
       terminadoEn: p.terminado_en && p.terminado_en <= yaFestejado ? p.terminado_en : null,

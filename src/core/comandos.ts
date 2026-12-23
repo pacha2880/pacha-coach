@@ -35,7 +35,8 @@ export type CohortInfo = { horaEnvio: string; meta: number; diasSinEnvio: number
 
 const DIAS_PLURAL = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
-const corte = (m: CohortMetrics, c: CohortInfo) => `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}`;
+const AUN_SIN_CORTE = "todavía sin corte";
+const corte = (m: CohortMetrics, c: CohortInfo) => (m.people.some((p) => p.datosDe) ? `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}` : AUN_SIN_CORTE);
 
 /** "lunes", o "03/11" si ya pasó una semana y el nombre del día confundiría. */
 function diaDe(fecha: string, hoy: string): string {
@@ -45,15 +46,21 @@ function diaDe(fecha: string, hoy: string): string {
 }
 
 /** El corte de los datos de una persona: puede ser más viejo que el de su cohorte si hoy no se leyó su lista. */
-const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe ?? m.fecha, m.fecha)}`;
+const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => (p.datosDe ? `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe, m.fecha)}` : AUN_SIN_CORTE);
 const datosViejos = (p: PersonMetrics, m: CohortMetrics) => (p.datosDe && p.datosDe !== m.fecha ? `datos del ${diaDe(p.datosDe, m.fecha)}` : null);
 
-/** Sin snapshot, o con la lista vacía: no se sabe nada de esa persona (no es que haya terminado). */
+/** Sin snapshot, o con la lista vacía: no se sabe nada de su avance (no es que haya terminado). */
 export const sinLista = (p: PersonMetrics) => p.datosDe === null || p.total === 0;
+/** Para dar un problema alcanza con tener la lista: se copia al asignarla (scripts/persona.ts), antes del primer corte. */
+const sinProblemas = (p: PersonMetrics) => p.total === 0;
 const terminada = (p: PersonMetrics) => p.total > 0 && p.pendientes.length === 0;
 
 export const SIN_CORTE = (c: CohortInfo, nombre?: string) => `Todavía no tengo datos${nombre ? ` de ${nombre}` : ""}: el primer corte es hoy a las ${c.horaEnvio}.`;
 export const SIN_LISTA = (c: CohortInfo, nombre?: string) => `❔ Todavía no tengo ${nombre ? `la lista de ${nombre}` : "tu lista"}: la leo en el corte de las ${c.horaEnvio}.`;
+
+/** Tiene la lista, pero todavía ningún corte de ella: hay problemas para darle, no avance que contar. */
+export const SIN_AVANCE = (c: CohortInfo, nombre?: string) => `❔ Todavía no medí ${nombre ? `el avance de ${nombre}` : "tu avance"} en esta lista: empiezo en el corte de las ${c.horaEnvio}.`;
+export const sinDatos = (p: PersonMetrics, c: CohortInfo, nombre?: string) => (sinProblemas(p) ? SIN_LISTA : SIN_AVANCE)(c, nombre);
 
 const LISTA_TERMINADA = "🏁 Ya no te queda nada en la lista. Pídele otra al coach.";
 const problema = (i: Item) => `${i.key} · ${i.name}${i.label ? ` (${i.label})` : ""}`;
@@ -99,7 +106,7 @@ export function siguiente(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enG
 
 /** /start en privado de alguien registrado. */
 export function bienvenidaPrivada(p: PersonMetrics, c: CohortInfo): string {
-  const lista = sinLista(p) ? [`Hola ${p.name} 👋`, SIN_LISTA(c)] : [`Hola ${p.name} 👋 Llevas ${p.solved}/${p.total}.`, "Hoy te toca:", siguienteLinea(p)];
+  const lista = sinProblemas(p) ? [`Hola ${p.name} 👋`, SIN_LISTA(c)] : [`Hola ${p.name} 👋${p.datosDe ? ` Llevas ${p.solved}/${p.total}.` : ""}`, "Hoy te toca:", siguienteLinea(p)];
   return [...lista, "", `Escribe /progreso para ver tu avance o /info para saber cómo funciono. El reporte del grupo sale a las ${c.horaEnvio}.`].join("\n");
 }
 
@@ -204,7 +211,7 @@ function agotado(p: PersonMetrics, x: Pedido, propio: boolean): string {
 /** /azar, o /siguiente de otra persona. En el grupo, 1 línea; en privado, con el corte. */
 export function problemaDe(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, x: Pedido, propio: boolean, enGrupo: boolean): string {
   const deTu = propio && !enGrupo; // en el grupo, siempre con nombre: si no, no se sabe a quién le habla el bot
-  if (sinLista(p)) return SIN_LISTA(c, deTu ? undefined : p.name);
+  if (sinProblemas(p)) return SIN_LISTA(c, deTu ? undefined : p.name);
   if (enGrupo && x.cmd === "siguiente") return siguiente(p, m, c, true);
   const pie = (extra = "") => (enGrupo ? "" : `\n\n(${cortePersona(p, m, c)}${extra})`);
   if (terminada(p)) return (deTu ? LISTA_TERMINADA : `🏁 ${p.name} ya terminó la lista`) + pie();
@@ -222,7 +229,7 @@ export function tituloProblemas(x: Pedido): string {
 /** /siguiente todos y /azar todos: una entrada por persona, con link. */
 export function bloqueProblemas(m: CohortMetrics, c: CohortInfo, x: Pedido, ids: Set<number>): Bloque {
   const entradas = m.people.filter((p) => ids.has(p.id)).map((p) => {
-    if (sinLista(p)) return `❔ ${p.name}: todavía no tengo su lista`;
+    if (sinProblemas(p)) return `❔ ${p.name}: todavía no tengo su lista`;
     if (terminada(p)) return `🏁 ${p.name}: ya terminó la lista`;
     const n = p.pendientes.length;
     const quien = `${p.name} (${[n === 1 ? "falta 1" : `faltan ${n}`, datosViejos(p, m)].filter(Boolean).join(", ")})`;
@@ -234,7 +241,7 @@ export function bloqueProblemas(m: CohortMetrics, c: CohortInfo, x: Pedido, ids:
 
 /** /progreso de otra persona: lo mismo que ve ella, en tercera persona. */
 export function progresoDe(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enGrupo: boolean): string {
-  if (sinLista(p)) return SIN_LISTA(c, p.name);
+  if (sinLista(p)) return sinDatos(p, c, p.name);
   if (enGrupo) return terminada(p) ? `🏁 ${p.name} · ${p.solved}/${p.total} · ya terminó la lista` : progresoGrupo(p, m);
   const lineas = terminada(p) ? ["🏁 Ya terminó la lista"] : estado(p, c.meta, true);
   return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...lineas, `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
@@ -250,7 +257,7 @@ export function bloqueRanking(m: CohortMetrics, c: CohortInfo, ids: Set<number>)
     ].filter(Boolean).join(" · ");
   const conPuesto = m.ranking.filter((p) => !sinLista(p)).map((p, i) => ({ p, texto: `${i + 1}. ${linea(p)}` }));
   const fuera = m.people.filter((p) => p.fueraDelRanking && !sinLista(p)).map((p) => ({ p, texto: `🏁 ${p.name} terminó la lista` }));
-  const sin = m.people.filter(sinLista).map((p) => ({ p, texto: `❔ ${p.name} · todavía no tengo su lista` }));
+  const sin = m.people.filter(sinLista).map((p) => ({ p, texto: `❔ ${p.name} · ${sinProblemas(p) ? "todavía no tengo su lista" : "todavía sin corte"}` }));
   return {
     cabeza: `📋 Día ${m.dia}\n`,
     entradas: [...conPuesto, ...fuera, ...sin].filter((x) => ids.has(x.p.id)).map((x) => x.texto),

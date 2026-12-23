@@ -345,6 +345,52 @@ describe("quién ve a quién", () => {
     expect(await cmd("/progreso mateo", "ct_coach", enB)).toMatch(/^📊 Mateo Ruiz · 1\/10/);
     expect(await cmd("/siguiente andrea", "ct_coach", enB)).toBe("👉 Andrea: P4 (1900) https://codeforces.com/p/4");
   });
+  describe("con la lista ya asignada, da problemas sin esperar al primer corte", () => {
+    const enN = { grupo: "ct_grupo_n" };
+    const url = (n: number) => `https://codeforces.com/p/${n}`;
+    beforeEach(async () => {
+      await cohorte(6, "Nueva", "ct_grupo_n");
+      await persona(60, 6, "Nora", null);
+      await persona(61, 6, "Omar", null);
+      await env.DB.prepare("UPDATE people SET items_json = ? WHERE id = 60").bind(JSON.stringify(ITEMS)).run();
+    });
+
+    it("el coach o un compañero preguntan por ella en el grupo", async () => {
+      for (const quien of ["ct_coach", "ct_p61"]) {
+        expect(await cmd("/siguiente nora", quien, enN)).toBe(`👉 Nora: P1 (1600) ${url(1)}`);
+        expect(await cmd("/azar nora 1700", quien, enN)).toBe(`🎲 Nora: P2 · Problema 2 (1700) ${url(2)}`);
+      }
+    });
+    it("ella misma, en el grupo y en privado, y en /start", async () => {
+      expect(await cmd("/siguiente", "ct_p60", enN)).toBe(`👉 Nora: P1 (1600) ${url(1)}`);
+      expect(await cmd("/siguiente", "ct_p60")).toBe(`👉 P1 · Problema 1 (1600)\n${url(1)}\n\n(todavía sin corte; si ya lo resolviste, cuenta en el próximo corte)`);
+      expect(await cmd("/azar", "ct_p60")).toContain("(todavía sin corte; si ya lo resolviste, pide otro)");
+      const inicio = await cmd("/start", "ct_p60");
+      expect(inicio).toMatch(/^Hola Nora 👋\nHoy te toca:\n👉 P1/);
+    });
+    it("«todos» da el de quien tiene lista y avisa del que no", async () => {
+      const r = await cmd("/siguiente todos", "ct_coach", enN);
+      expect(r).toContain(`Nora (faltan 10): P1 · Problema 1 (1600)\n${url(1)}`);
+      expect(r).toContain("❔ Omar: todavía no tengo su lista");
+      expect(r!.endsWith("(todavía sin corte)")).toBe(true);
+    });
+    it("el avance sí espera al corte", async () => {
+      expect(await cmd("/progreso nora", "ct_coach", enN)).toBe("Todavía no tengo datos de Nora: el primer corte es hoy a las 21:00.");
+    });
+  });
+
+  it("si le cambian la lista después de un corte, da la nueva y no le cuenta lo de la anterior", async () => {
+    const nuevos = ["X", "Y"].map((k) => ({ key: k, label: "1500", name: k, url: `https://codeforces.com/p/${k}` }));
+    await env.DB.prepare("UPDATE people SET items_json = ?, terminado_en = ? WHERE id = 1").bind(JSON.stringify(nuevos), LUNES).run();
+    const g = { grupo: "ct_grupo_a" };
+    expect(await cmd("/siguiente andrea", "ct_coach", g)).toBe("👉 Andrea: X (1500) https://codeforces.com/p/X");
+    expect(await cmd("/progreso andrea", "ct_coach", g)).toBe("❔ Todavía no medí el avance de Andrea en esta lista: empiezo en el corte de las 21:00.");
+    expect(await cmd("/progreso", "ct_p1")).toBe("❔ Todavía no medí tu avance en esta lista: empiezo en el corte de las 21:00.");
+    const ranking = await cmd("/progreso todos", "ct_coach");
+    expect(ranking).toContain("❔ Andrea · todavía sin corte");
+    expect(ranking).toContain("1. Mateo · 2/10");
+  });
+
   it("una cohorte sin primer corte lo dice y no rompe a las demás", async () => {
     await cohorte(6, "Nueva", "ct_grupo_n");
     await persona(60, 6, "Nora", null);

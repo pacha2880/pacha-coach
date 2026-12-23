@@ -6,10 +6,12 @@
  *   npm run persona -- editar <id> [--nombre …] [--lista …] [--cf …] [--vjudge …] [--telegram <id>] [--apodos …] [--cohorte …]
  *   npm run persona -- quitar <id> --confirmar
  *
+ * --lista lee la lista de contest-generator y la copia en D1: el bot puede dar sus problemas sin esperar al corte.
  * --apodos reemplaza los que tenía: son otros nombres con los que se puede preguntar por la persona.
  * --telegram pide al hub la dirección opaca (ct_…) de su chat privado y la guarda en people.address:
  * pacha-coach nunca guarda el id de Telegram. --local usa la D1 local en vez de la remota (también en el hub).
  */
+import { contestGeneratorSource } from "../src/adapters/lists";
 import { d1, direccionHub, q } from "./d1";
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -51,7 +53,7 @@ function validar(campos: Record<string, unknown>) {
   if (lista !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(lista)) die("token de lista inválido");
 }
 
-function camposDeFlags(): Record<string, unknown> {
+async function camposDeFlags(): Promise<Record<string, unknown>> {
   const campos: Record<string, unknown> = {};
   if (flags.has("nombre")) campos.name = texto("nombre");
   if (flags.has("lista")) campos.list_token = texto("lista");
@@ -65,6 +67,12 @@ function camposDeFlags(): Record<string, unknown> {
     campos.address = direccionHub(tg, local);
   }
   validar(campos);
+  if (campos.list_token) {
+    const lista = await contestGeneratorSource("https://problemshunter.onrender.com").fetchList(campos.list_token as string).catch((e) => die(`no pude leer esa lista: ${e.message}`));
+    if (!lista.items.length) die("esa lista está vacía");
+    campos.items_json = JSON.stringify(lista.items);
+    console.log(`  lista de ${lista.items.length} problemas, empieza con ${lista.items[0].key}`);
+  }
   return campos;
 }
 
@@ -78,7 +86,7 @@ if (cmd === "listar") {
   );
   console.table(results);
 } else if (cmd === "agregar") {
-  const campos = camposDeFlags();
+  const campos = await camposDeFlags();
   if (!campos.name || !campos.list_token) die("agregar necesita --nombre y --lista");
   campos.cohort_id ??= 1;
   const cols = Object.keys(campos);
@@ -90,7 +98,7 @@ if (cmd === "listar") {
 } else if (cmd === "editar") {
   const id = entero(posicionales[0], "el id");
   if (id === undefined) die("editar necesita el id (ver: npm run persona -- listar)");
-  const campos = camposDeFlags();
+  const campos = await camposDeFlags();
   if (!Object.keys(campos).length) die("nada que cambiar");
   const set = Object.entries(campos).map(([c, v]) => `${c} = ${q(v)}`).join(", ");
   if (!d1(`UPDATE people SET ${set} WHERE id = ${id}`, local).changes) die(`no existe la persona ${id}`);

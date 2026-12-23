@@ -74,6 +74,8 @@ Las personas se reconocen por su dirección opaca (`people.address`). Un descono
 - Un alumno ve solo a su cohorte. Si es individual (cohorte sin grupo), solo a sí mismo; si escribe en el grupo de otra cohorte, también.
 - El coach puede nombrar a cualquiera de sus cohortes activas; en un grupo se busca primero en la cohorte de ese grupo. Con `todos`, en un grupo ve la cohorte de ese grupo (si no es de ninguna, se le pide que pregunte por privado), y por privado todas, cada una con su nombre.
 
+Una lista recién asignada ya sirve para `/siguiente`, `/azar` y `/start`: `npm run persona -- … --lista` la copia en D1 en ese momento. Su avance se mide desde el primer corte.
+
 Los datos son del último corte, y la respuesta dice cuál, salvo las de 1 línea del grupo. Si la respuesta pasa de 4096 caracteres (el límite de Telegram), se corta entre personas y lo avisa.
 
 También llegan pedidos en lenguaje natural: «maestro, ¿qué le toca a cada uno?» lo entiende pacha-rag, que devuelve `/siguiente todos`, y el hub lo reenvía aquí como si la persona lo hubiera escrito. Diseño: [`docs/PLAN-maestro-listas.md`](docs/PLAN-maestro-listas.md).
@@ -85,7 +87,7 @@ Sale junto con el mensaje del grupo (de lunes a viernes), con plantillas y sin L
 - **Modo activo:** solo a quien ya le escribió al bot por privado (`people.inicio_privado`, se marca con cualquier comando en privado; Telegram no deja que el bot escriba primero) y no hizo `/silencio`.
 - **Modo ensayo:** todos van al coach con `🔒 Privado para <nombre>:` delante, para revisarlos.
 - **Lista terminada:** aviso al coach para que arme otra (`npm run persona -- editar <id> --lista <token>`). Sale del ranking después de ese mensaje y vuelve en el primer corte con la lista nueva, que se mide aparte: ese día cuenta como el primero, y la racha y el ritmo empiezan de nuevo.
-- **Empezar de cero** (listas nuevas con las viejas a medias): `npm run persona -- editar <id> --lista <token>` a cada uno y `npm run cohorte -- editar <id> --inicio <hoy>`. Los cortes anteriores a `fecha_inicio` dejan de contar, sin borrarse; hasta el primer corte nuevo, `/progreso` y `/siguiente` dicen que todavía no hay datos.
+- **Empezar de cero** (listas nuevas con las viejas a medias): `npm run persona -- editar <id> --lista <token>` a cada uno y `npm run cohorte -- editar <id> --inicio <hoy>`. Los cortes anteriores a `fecha_inicio` dejan de contar, sin borrarse; hasta el primer corte nuevo, `/progreso` dice que todavía no hay datos.
 
 Secrets (`npx wrangler secret put …`): `GROQ_API_KEY`, `HUB_API_KEY`, `HUB_CALLBACK_SECRET`, `HUB_URL`.
 
