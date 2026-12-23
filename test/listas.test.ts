@@ -363,8 +363,8 @@ describe("quién ve a quién", () => {
     });
     it("ella misma, en el grupo y en privado, y en /start", async () => {
       expect(await cmd("/siguiente", "ct_p60", enN)).toBe(`👉 Nora: P1 (1600) ${url(1)}`);
-      expect(await cmd("/siguiente", "ct_p60")).toBe(`👉 P1 · Problema 1 (1600)\n${url(1)}\n\n(todavía sin corte; si ya lo resolviste, cuenta en el próximo corte)`);
-      expect(await cmd("/azar", "ct_p60")).toContain("(todavía sin corte; si ya lo resolviste, pide otro)");
+      expect(await cmd("/siguiente", "ct_p60")).toBe(`👉 P1 · Problema 1 (1600)\n${url(1)}\n\n(antes del primer corte; si ya lo resolviste, cuenta en el próximo corte)`);
+      expect(await cmd("/azar", "ct_p60")).toContain("(antes del primer corte; si ya lo resolviste, pide otro)");
       const inicio = await cmd("/start", "ct_p60");
       expect(inicio).toMatch(/^Hola Nora 👋\nHoy te toca:\n👉 P1/);
     });
@@ -372,10 +372,24 @@ describe("quién ve a quién", () => {
       const r = await cmd("/siguiente todos", "ct_coach", enN);
       expect(r).toContain(`Nora (faltan 10): P1 · Problema 1 (1600)\n${url(1)}`);
       expect(r).toContain("❔ Omar: todavía no tengo su lista");
-      expect(r!.endsWith("(todavía sin corte)")).toBe(true);
+      expect(r!.endsWith("(antes del primer corte)")).toBe(true);
     });
-    it("el avance sí espera al corte", async () => {
-      expect(await cmd("/progreso nora", "ct_coach", enN)).toBe("Todavía no tengo datos de Nora: el primer corte es hoy a las 21:00.");
+    it("/progreso cuenta lo último que leyó el cron", async () => {
+      await env.DB.prepare("UPDATE cohorts SET fecha_inicio = '2026-12-23' WHERE id = 6").run();
+      await env.DB.prepare("UPDATE people SET avance_json = '[\"P1\",\"P2\"]' WHERE id = 60").run();
+      const ya = new Date("2026-12-23T23:00:00Z");
+      const p = (texto: string, remitente: string, chat?: string) =>
+        responderComando(env.DB, hub, { texto, remitente, chat: chat ?? remitente, chat_tipo: chat ? "group" : "private", nombre: "X" }, () => 0, ya);
+      expect(await p("/progreso", "ct_p60", "ct_grupo_n")).toMatch(/^📊 Nora · 2\/10 · va al día/);
+      expect(await p("/progreso", "ct_coach", "ct_grupo_n")).toBe("📋 Nora 2/10 · Omar sin datos");
+      const privado = await p("/progreso", "ct_p60");
+      expect(privado).toMatch(/^📊 Nora · 2\/10 · día 1\n/);
+      expect(privado).toContain("(antes del primer corte)");
+      expect(await p("/siguiente", "ct_p60", "ct_grupo_n")).toContain("P3 (1800)");
+      expect(await p("/start", "ct_p60")).toContain("Llevas 2/10.");
+    });
+    it("si el cron todavía no la leyó, /progreso lo dice", async () => {
+      expect(await cmd("/progreso nora", "ct_coach", enN)).toBe("Todavía no tengo datos de Nora: el primer corte es a las 21:00.");
     });
   });
 
@@ -391,10 +405,17 @@ describe("quién ve a quién", () => {
     expect(ranking).toContain("1. Mateo · 2/10");
   });
 
+  it("lista cambiada y ya leída por el cron: el avance es el de la nueva, con el ritmo desde hoy", async () => {
+    const nuevos = ["X", "Y"].map((k) => ({ key: k, label: "1500", name: k, url: "" }));
+    await env.DB.prepare("UPDATE people SET items_json = ?, avance_json = '[\"X\"]', terminado_en = ? WHERE id = 1").bind(JSON.stringify(nuevos), LUNES).run();
+    expect(await cmd("/progreso andrea", "ct_coach", { grupo: "ct_grupo_a" })).toMatch(/^📊 Andrea · 1\/2 · va al día/);
+    expect(await cmd("/progreso mateo", "ct_coach")).toContain("corte de las 21:00 del lunes");
+  });
+
   it("una cohorte sin primer corte lo dice y no rompe a las demás", async () => {
     await cohorte(6, "Nueva", "ct_grupo_n");
     await persona(60, 6, "Nora", null);
-    const sin = "Todavía no tengo datos: el primer corte es hoy a las 21:00.";
+    const sin = "Todavía no tengo datos: el primer corte es a las 21:00.";
     for (const c of ["/siguiente", "/progreso", "/azar"]) {
       const r = await cmd(c, "ct_coach");
       expect(r).toContain("Andrea");
@@ -402,7 +423,7 @@ describe("quién ve a quién", () => {
       expect(await cmd(c, "ct_coach", { grupo: "ct_grupo_n" })).toBe(sin);
       expect(await cmd(c, "ct_p60")).toBe(sin);
     }
-    expect(await cmd("/siguiente nora", "ct_coach")).toBe("Todavía no tengo datos de Nora: el primer corte es hoy a las 21:00.");
+    expect(await cmd("/siguiente nora", "ct_coach")).toBe("Todavía no tengo datos de Nora: el primer corte es a las 21:00.");
   });
 });
 

@@ -36,6 +36,7 @@ import {
   type Pedido,
 } from "./core/comandos";
 import { cohortMetrics, type CohortMetrics } from "./core/metrics";
+import { localNow } from "./core/time";
 import { diasSinEnvio, loadCohortInput, ultimosCortes, personasDe, type Cohort, type Person } from "./db";
 
 /**
@@ -43,7 +44,7 @@ import { diasSinEnvio, loadCohortInput, ultimosCortes, personasDe, type Cohort, 
  * Devuelve el texto de la respuesta, o null si no hay que contestar (texto libre, menciones,
  * o alguien no registrado escribiendo en un grupo).
  */
-export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubUpdate>, rnd: () => number = Math.random): Promise<string | null> {
+export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubUpdate>, rnd: () => number = Math.random, now = new Date()): Promise<string | null> {
   const cmd = parsearComando(u.texto);
   if (!cmd || !u.remitente) return null;
   const enGrupo = u.chat_tipo !== "private";
@@ -98,7 +99,7 @@ export async function responderComando(db: D1Database, hub: Hub, u: Partial<HubU
   }
 
   if (cmd === "info") return info(infoDe(cohort), enGrupo);
-  return responderLista(db, { cmd, texto: u.texto, chat: u.chat, enGrupo, person, cohorts, rnd });
+  return responderLista(db, { cmd, texto: u.texto, chat: u.chat, enGrupo, person, cohorts, rnd, now });
 }
 
 const infoDe = (cohort: Cohort): CohortInfo => ({ horaEnvio: cohort.hora_envio, meta: cohort.meta_por_dia, diasSinEnvio: diasSinEnvio(cohort) });
@@ -112,6 +113,7 @@ type Consulta = {
   person: Person | null;
   cohorts: Cohort[];
   rnd: () => number;
+  now: Date;
 };
 
 /** /progreso, /siguiente y /azar (y /start, que nunca lleva argumento): de quién se pregunta y su respuesta. */
@@ -149,9 +151,11 @@ async function responderLista(db: D1Database, q: Consulta): Promise<string> {
   const grupos = await Promise.all(
     alcance.map(async (cohort) => {
       const fecha = cortes.get(cohort.id);
-      const m = cohortMetrics(await loadCohortInput(db, cohort, fecha ?? cohort.fecha_inicio));
-      // Sin ningún corte no hay avance que contar, pero si ya tiene la lista puede dar problemas.
-      const sirve = !!fecha || ((problemas || (cmd === "start" && propio && !enGrupo)) && m.people.some((p) => ids.has(p.id) && p.total > 0));
+      const hoy = localNow(q.now, cohort.zona_horaria).fecha;
+      const m = cohortMetrics(await loadCohortInput(db, cohort, fecha ?? (hoy > cohort.fecha_inicio ? hoy : cohort.fecha_inicio), true));
+      // Sin ningún corte: el avance es el que leyó el cron; si todavía no lo leyó, con la lista alcanza para dar problemas.
+      const daProblemas = problemas || (cmd === "start" && propio && !enGrupo);
+      const sirve = !!fecha || m.people.some((p) => ids.has(p.id) && p.total > 0 && (p.datosDe || daProblemas));
       return { cohort, c: infoDe(cohort), m: sirve ? m : null };
     }),
   );

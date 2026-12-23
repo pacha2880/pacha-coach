@@ -10,6 +10,8 @@ export type PersonInput = {
   history: { fecha: string; solved: string[] }[];
   /** false si hoy no se pudo leer su lista: ese día no se le acusa. */
   dataOk: boolean;
+  /** Su lista todavía no tiene corte: `history` es lo último que leyó el cron. */
+  sinCorte?: boolean;
   /** Fecha en que terminó la lista, si la terminó antes de hoy. Sale del ranking. */
   terminadoEn?: string | null;
   /** Si ya terminó una lista y esta es otra: su primer día, y cuántos de esta ya traía resueltos de la anterior. */

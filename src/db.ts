@@ -27,6 +27,8 @@ export type Person = {
   silenciado: number;
   items_json: string | null;
   terminado_en: string | null;
+  /** Claves resueltas de una lista que todavía no tiene corte; NULL desde su primer corte. */
+  avance_json: string | null;
   /** Primera vez que le escribió al bot por privado: desde ahí se le puede mandar el reporte. */
   inicio_privado: string | null;
 };
@@ -69,8 +71,9 @@ export async function ultimosCortes(db: D1Database, cohorts: Cohort[]): Promise<
 /**
  * Arma la entrada del núcleo: ítems y snapshots de cada persona hasta `fecha`. Los anteriores a
  * fecha_inicio no cuentan: moverla a hoy al dar listas nuevas es empezar de cero sin borrar nada.
+ * `conAvance` (los comandos): quien no tiene corte de su lista entra con lo último que leyó el cron.
  */
-export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string): Promise<CohortInput> {
+export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string, conAvance = false): Promise<CohortInput> {
   const people = await cohortPeople(db, cohort.id);
   const rows = (
     await db
@@ -92,6 +95,11 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
     const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
     const antes = new Set(suyos[i]?.solved);
     const items = p.items_json ? (JSON.parse(p.items_json) as Item[]) : [];
+    if (conAvance && p.avance_json) {
+      const solved = JSON.parse(p.avance_json) as string[];
+      // Si ya tenía cortes, son de otra lista: el ritmo de esta empieza hoy.
+      return { id: p.id, name: p.name, items, history: [{ fecha, solved }], dataOk: true, sinCorte: true, terminadoEn: null, otraLista: suyos.length ? { desde: fecha, yaResueltos: 0 } : null };
+    }
     // Le cambiaron la lista después del último corte (persona.ts la copia al asignarla): esos resueltos son de la anterior.
     const claves = new Set(items.map((it) => it.key));
     if (history.at(-1)?.solved.some((k) => !claves.has(k))) return { id: p.id, name: p.name, items, history: [], dataOk: false, terminadoEn: null, otraLista: null };

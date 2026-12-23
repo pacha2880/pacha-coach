@@ -39,6 +39,8 @@ export type PersonMetrics = {
   siguiente: Item | null;
   /** Fecha del snapshot que se está usando: anterior a hoy si hoy no se pudo leer la lista; null si nunca. */
   datosDe: string | null;
+  /** Los datos son de antes del primer corte de su lista. */
+  sinCorte: boolean;
   /** Banda de lo último que resolvió (para "visto por última vez resolviendo un 1700"). */
   ultimoRating: string | null;
 };
@@ -182,6 +184,7 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
     pendientes,
     siguiente: pendientes[0] ?? null,
     datosDe: last?.fecha ?? null,
+    sinCorte: !!p.sinCorte,
     ultimoRating,
   };
 }

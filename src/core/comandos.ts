@@ -35,8 +35,8 @@ export type CohortInfo = { horaEnvio: string; meta: number; diasSinEnvio: number
 
 const DIAS_PLURAL = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
-const AUN_SIN_CORTE = "todavía sin corte";
-const corte = (m: CohortMetrics, c: CohortInfo) => (m.people.some((p) => p.datosDe) ? `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}` : AUN_SIN_CORTE);
+const AUN_SIN_CORTE = "antes del primer corte";
+const corte = (m: CohortMetrics, c: CohortInfo) => (m.people.some((p) => p.datosDe && !p.sinCorte) ? `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}` : AUN_SIN_CORTE);
 
 /** "lunes", o "03/11" si ya pasó una semana y el nombre del día confundiría. */
 function diaDe(fecha: string, hoy: string): string {
@@ -46,7 +46,7 @@ function diaDe(fecha: string, hoy: string): string {
 }
 
 /** El corte de los datos de una persona: puede ser más viejo que el de su cohorte si hoy no se leyó su lista. */
-const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => (p.datosDe ? `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe, m.fecha)}` : AUN_SIN_CORTE);
+const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => (p.datosDe && !p.sinCorte ? `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe, m.fecha)}` : AUN_SIN_CORTE);
 const datosViejos = (p: PersonMetrics, m: CohortMetrics) => (p.datosDe && p.datosDe !== m.fecha ? `datos del ${diaDe(p.datosDe, m.fecha)}` : null);
 
 /** Sin snapshot, o con la lista vacía: no se sabe nada de su avance (no es que haya terminado). */
@@ -55,7 +55,7 @@ export const sinLista = (p: PersonMetrics) => p.datosDe === null || p.total === 
 const sinProblemas = (p: PersonMetrics) => p.total === 0;
 const terminada = (p: PersonMetrics) => p.total > 0 && p.pendientes.length === 0;
 
-export const SIN_CORTE = (c: CohortInfo, nombre?: string) => `Todavía no tengo datos${nombre ? ` de ${nombre}` : ""}: el primer corte es hoy a las ${c.horaEnvio}.`;
+export const SIN_CORTE = (c: CohortInfo, nombre?: string) => `Todavía no tengo datos${nombre ? ` de ${nombre}` : ""}: el primer corte es a las ${c.horaEnvio}.`;
 export const SIN_LISTA = (c: CohortInfo, nombre?: string) => `❔ Todavía no tengo ${nombre ? `la lista de ${nombre}` : "tu lista"}: la leo en el corte de las ${c.horaEnvio}.`;
 
 /** Tiene la lista, pero todavía ningún corte de ella: hay problemas para darle, no avance que contar. */

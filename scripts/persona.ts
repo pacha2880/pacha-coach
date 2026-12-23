@@ -6,7 +6,7 @@
  *   npm run persona -- editar <id> [--nombre …] [--lista …] [--cf …] [--vjudge …] [--telegram <id>] [--apodos …] [--cohorte …]
  *   npm run persona -- quitar <id> --confirmar
  *
- * --lista lee la lista de contest-generator y la copia en D1: el bot puede dar sus problemas sin esperar al corte.
+ * --lista lee la lista de contest-generator y la copia en D1: el bot da sus problemas y su avance sin esperar al corte.
  * --apodos reemplaza los que tenía: son otros nombres con los que se puede preguntar por la persona.
  * --telegram pide al hub la dirección opaca (ct_…) de su chat privado y la guarda en people.address:
  * pacha-coach nunca guarda el id de Telegram. --local usa la D1 local en vez de la remota (también en el hub).
@@ -71,6 +71,7 @@ async function camposDeFlags(): Promise<Record<string, unknown>> {
     const lista = await contestGeneratorSource("https://problemshunter.onrender.com").fetchList(campos.list_token as string).catch((e) => die(`no pude leer esa lista: ${e.message}`));
     if (!lista.items.length) die("esa lista está vacía");
     campos.items_json = JSON.stringify(lista.items);
+    campos.avance_json = JSON.stringify(lista.solved);
     console.log(`  lista de ${lista.items.length} problemas, empieza con ${lista.items[0].key}`);
   }
   return campos;
@@ -100,7 +101,10 @@ if (cmd === "listar") {
   if (id === undefined) die("editar necesita el id (ver: npm run persona -- listar)");
   const campos = await camposDeFlags();
   if (!Object.keys(campos).length) die("nada que cambiar");
-  const set = Object.entries(campos).map(([c, v]) => `${c} = ${q(v)}`).join(", ");
+  const set = Object.entries(campos).map(([c, v]) =>
+    // La misma lista otra vez (le cambiaron problemas): si ya tenía cortes, siguen valiendo.
+    c === "avance_json" ? `${c} = CASE WHEN list_token = ${q(campos.list_token)} AND avance_json IS NULL THEN NULL ELSE ${q(v)} END` : `${c} = ${q(v)}`,
+  ).join(", ");
   if (!d1(`UPDATE people SET ${set} WHERE id = ${id}`, local).changes) die(`no existe la persona ${id}`);
   console.log(`✓ persona ${id} actualizada (${Object.keys(campos).join(", ")})`);
 } else if (cmd === "quitar") {

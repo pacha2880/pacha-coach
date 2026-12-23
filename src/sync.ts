@@ -23,7 +23,7 @@ export async function syncCohort(db: D1Database, source: ListSource, cohort: Coh
       await db.batch([
         db
           // Si ya no está completa es que le dieron otra (las marcas de una lista nunca retroceden): vuelve al ranking.
-          .prepare("UPDATE people SET items_json = ?, terminado_en = CASE WHEN ? THEN COALESCE(terminado_en, ?) END WHERE id = ?")
+          .prepare("UPDATE people SET items_json = ?, avance_json = NULL, terminado_en = CASE WHEN ? THEN COALESCE(terminado_en, ?) END WHERE id = ?")
           .bind(JSON.stringify(list.items), terminado ? 1 : 0, fecha, p.id),
         db
           .prepare(
@@ -38,4 +38,35 @@ export async function syncCohort(db: D1Database, source: ListSource, cohort: Coh
     }
   }
   return out;
+}
+
+/**
+ * Lee las listas que todavía no tienen su primer corte y guarda su avance en people.avance_json, para que
+ * /progreso no tenga que esperar a la hora de envío. No crea snapshots: el primer corte se mide como siempre.
+ */
+export async function leerSinCorte(db: D1Database, source: ListSource, now: Date): Promise<void> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.list_token FROM people p JOIN cohorts c ON c.id = p.cohort_id
+        WHERE c.activa = 1 AND c.fecha_inicio <= ?
+          AND (p.avance_json IS NOT NULL OR NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.person_id = p.id AND s.fecha >= c.fecha_inicio))`,
+    )
+    .bind(now.toISOString().slice(0, 10))
+    .all<{ id: number; list_token: string }>();
+  for (const p of results) {
+    try {
+      const { d } = (await db.prepare("SELECT datetime('now') AS d").first<{ d: string }>())!;
+      const list = await source.fetchList(p.list_token);
+      // Si mientras tanto le cambiaron la lista o corrió el corte, esta lectura ya no vale.
+      await db
+        .prepare(
+          `UPDATE people SET items_json = ?, avance_json = ? WHERE id = ? AND list_token = ?
+             AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.person_id = people.id AND s.created_at >= ?)`,
+        )
+        .bind(JSON.stringify(list.items), JSON.stringify(list.solved), p.id, p.list_token, d)
+        .run();
+    } catch (e) {
+      console.log(JSON.stringify({ sinCorte: p.id, error: String(e) }));
+    }
+  }
 }

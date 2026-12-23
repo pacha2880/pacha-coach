@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import fixture from "./fixtures/lista-ejemplo.json";
 import { contestGeneratorSource, parseList, type ListData, type ListSource } from "../src/adapters/lists";
 import { activeCohorts, loadCohortInput, ultimosCortes } from "../src/db";
-import { syncCohort } from "../src/sync";
+import { leerSinCorte, syncCohort } from "../src/sync";
 import { reportePrivado } from "../src/core/comandos";
 import { encabezado } from "../src/core/header";
 import { cohortMetrics } from "../src/core/metrics";
@@ -222,5 +222,45 @@ describe("reinicio de la cohorte: listas nuevas con las viejas a medias y fecha_
     const m2 = cohortMetrics(await loadCohortInput(env.DB, cohort, "2026-12-04"));
     expect(m2.people[0]).toMatchObject({ solvedAntes: 0, racha: 1, faltanParaRitmo: 1, cumplio: true });
     expect((await env.DB.prepare("SELECT COUNT(*) n FROM snapshots").first<{ n: number }>())!.n).toBe(12);
+  });
+});
+
+describe("listas sin su primer corte", () => {
+  const AHORA = new Date("2026-12-23T23:00:00Z");
+  const avances = async () => (await env.DB.prepare("SELECT avance_json a FROM people ORDER BY id").all<{ a: string | null }>()).results.map((r) => r.a);
+  const fuente = fakeSource({ demoLista0000001: lista("A"), demoLista0000002: lista(), demoLista0000003: null });
+  beforeEach(async () => {
+    await env.DB.exec("DELETE FROM snapshots; UPDATE people SET items_json = NULL, terminado_en = NULL, avance_json = NULL;");
+  });
+
+  it("guarda el avance sin crear snapshots, y una lista caída no frena a las demás", async () => {
+    await leerSinCorte(env.DB, fuente, AHORA);
+    expect(await avances()).toEqual(['["A"]', "[]", null]);
+    expect((await env.DB.prepare("SELECT COUNT(*) n FROM snapshots").first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it("no toca el reporte: solo los comandos usan ese avance", async () => {
+    await leerSinCorte(env.DB, fuente, AHORA);
+    const [cohort] = await activeCohorts(env.DB);
+    expect((await loadCohortInput(env.DB, cohort, "2026-12-23")).people[0]).toMatchObject({ history: [], dataOk: false });
+    expect((await loadCohortInput(env.DB, cohort, "2026-12-23", true)).people[0]).toMatchObject({ history: [{ fecha: "2026-12-23", solved: ["A"] }], sinCorte: true });
+  });
+
+  it("el primer corte lo borra y el cron deja de leer esas listas", async () => {
+    await leerSinCorte(env.DB, fuente, AHORA);
+    const [cohort] = await activeCohorts(env.DB);
+    const todas = fakeSource({ demoLista0000001: lista("A"), demoLista0000002: lista(), demoLista0000003: lista() });
+    await syncCohort(env.DB, todas, cohort, "2026-12-23");
+    expect(await avances()).toEqual([null, null, null]);
+    let leidas = 0;
+    await leerSinCorte(env.DB, { fetchList: async () => (leidas++, lista()) }, AHORA);
+    expect(leidas).toBe(0);
+  });
+
+  it("si el corte corre mientras lee, la lectura no pisa nada", async () => {
+    const [cohort] = await activeCohorts(env.DB);
+    const todas = fakeSource({ demoLista0000001: lista("A"), demoLista0000002: lista(), demoLista0000003: lista() });
+    await leerSinCorte(env.DB, { fetchList: async () => (await syncCohort(env.DB, todas, cohort, "2026-12-23"), lista()) }, AHORA);
+    expect((await avances())[0]).toBeNull();
   });
 });
