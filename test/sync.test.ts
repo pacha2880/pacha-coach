@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import fixture from "./fixtures/lista-ejemplo.json";
 import { contestGeneratorSource, parseList, type ListData, type ListSource } from "../src/adapters/lists";
-import { activeCohorts, loadCohortInput } from "../src/db";
+import { activeCohorts, loadCohortInput, ultimosCortes } from "../src/db";
 import { syncCohort } from "../src/sync";
 import { reportePrivado } from "../src/core/comandos";
 import { encabezado } from "../src/core/header";
@@ -196,5 +196,31 @@ describe("quien termina su lista y recibe otra", () => {
   it("si la termina el viernes, el lunes no se repite el festejo", async () => {
     const { p } = await dias({ "2026-12-03": lista("A"), "2026-12-04": lista("A", "B", "C"), "2026-12-05": lista("A", "B", "C"), "2026-12-07": lista("A", "B", "C") }, "0,6");
     expect(p).toMatchObject({ terminoHoy: false, fueraDelRanking: true });
+  });
+});
+
+describe("reinicio de la cohorte: listas nuevas con las viejas a medias y fecha_inicio de hoy", () => {
+  const nueva = (...solved: string[]): ListData => ({ items: ["X", "Y", "Z"].map((k) => ({ key: k, label: "1500", name: k, url: "" })), solved });
+  const todos = (l: ListData) => fakeSource({ demoLista0000001: l, demoLista0000002: l, demoLista0000003: l });
+
+  it("los cortes de antes no cuentan, y no se borran", async () => {
+    await env.DB.exec("DELETE FROM snapshots; UPDATE people SET items_json = NULL, terminado_en = NULL;");
+    const vieja = (await activeCohorts(env.DB))[0];
+    for (const f of ["2026-12-01", "2026-12-02"]) await syncCohort(env.DB, todos(lista("A", "B")), vieja, f);
+
+    await env.DB.prepare("UPDATE cohorts SET fecha_inicio = '2026-12-03' WHERE id = ?").bind(vieja.id).run();
+    const cohort = (await activeCohorts(env.DB)).find((c) => c.id === vieja.id)!;
+    // Antes del primer corte nuevo, los comandos dicen que todavía no hay datos.
+    expect((await ultimosCortes(env.DB, [cohort])).has(cohort.id)).toBe(false);
+
+    await syncCohort(env.DB, todos(nueva()), cohort, "2026-12-03");
+    const m1 = cohortMetrics(await loadCohortInput(env.DB, cohort, "2026-12-03"));
+    expect(m1).toMatchObject({ dia: 1, primerDia: true, noCumplieron: [] });
+    expect(m1.people[0]).toMatchObject({ baseline: true, solved: 0, total: 3, diasSinResolver: 0, faltanParaRitmo: 1 });
+
+    await syncCohort(env.DB, todos(nueva("X")), cohort, "2026-12-04");
+    const m2 = cohortMetrics(await loadCohortInput(env.DB, cohort, "2026-12-04"));
+    expect(m2.people[0]).toMatchObject({ solvedAntes: 0, racha: 1, faltanParaRitmo: 1, cumplio: true });
+    expect((await env.DB.prepare("SELECT COUNT(*) n FROM snapshots").first<{ n: number }>())!.n).toBe(12);
   });
 });

@@ -53,28 +53,32 @@ export async function personasDe(db: D1Database, cohorts: Cohort[]): Promise<Pic
   ).results;
 }
 
-/** Fecha del último snapshot de cada cohorte. La que no tiene ninguno no aparece. */
+/** Fecha del último snapshot de cada cohorte desde su fecha_inicio. La que no tiene ninguno no aparece. */
 export async function ultimosCortes(db: D1Database, cohorts: Cohort[]): Promise<Map<number, string>> {
   const { results } = await db
     .prepare(
       `SELECT p.cohort_id, MAX(s.fecha) AS fecha FROM snapshots s JOIN people p ON p.id = s.person_id
-        WHERE p.cohort_id IN (SELECT value FROM json_each(?)) GROUP BY p.cohort_id`,
+         JOIN cohorts c ON c.id = p.cohort_id
+        WHERE s.fecha >= c.fecha_inicio AND p.cohort_id IN (SELECT value FROM json_each(?)) GROUP BY p.cohort_id`,
     )
     .bind(JSON.stringify(cohorts.map((c) => c.id)))
     .all<{ cohort_id: number; fecha: string }>();
   return new Map(results.map((r) => [r.cohort_id, r.fecha]));
 }
 
-/** Arma la entrada del núcleo: ítems y snapshots de cada persona hasta `fecha`. */
+/**
+ * Arma la entrada del núcleo: ítems y snapshots de cada persona hasta `fecha`. Los anteriores a
+ * fecha_inicio no cuentan: moverla a hoy al dar listas nuevas es empezar de cero sin borrar nada.
+ */
 export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string): Promise<CohortInput> {
   const people = await cohortPeople(db, cohort.id);
   const rows = (
     await db
       .prepare(
         `SELECT s.person_id, s.fecha, s.solved_json, s.total > 0 AND s.solved >= s.total AS completa FROM snapshots s JOIN people p ON p.id = s.person_id
-          WHERE p.cohort_id = ? AND s.fecha <= ? ORDER BY s.fecha`,
+          WHERE p.cohort_id = ? AND s.fecha >= ? AND s.fecha <= ? ORDER BY s.fecha`,
       )
-      .bind(cohort.id, fecha)
+      .bind(cohort.id, cohort.fecha_inicio, fecha)
       .all<{ person_id: number; fecha: string; solved_json: string; completa: number }>()
   ).results;
   // Quien terminó sale del ranking recién después del mensaje que lo festeja: el del lunes, si terminó en fin de semana.
