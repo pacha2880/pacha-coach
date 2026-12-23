@@ -60,7 +60,8 @@ Reglas:
 - Sin argumento, todo sigue como hoy: responde sobre quien escribe.
 - El rating es el argumento numérico; lo demás es el nombre. La comparación de nombres ignora mayúsculas y tildes.
 - Solo se ven personas de la **misma cohorte** de quien escribe. Un alumno individual (cohorte sin grupo) solo se ve a sí mismo.
-- El coach no tiene lista: si no dice de quién, se responde con `todos`. Puede nombrar a alguien de cualquiera de sus cohortes activas. En un grupo, `todos` es la cohorte de ese grupo (`group_address = u.chat`).
+- El coach no tiene lista: si no dice de quién, se responde con `todos`. Puede nombrar a alguien de cualquiera de sus cohortes activas. En un grupo, `todos` es la cohorte de ese grupo (`group_address = u.chat`). Por privado, `todos` son todas sus cohortes activas, separadas por nombre de cohorte.
+- `/siguiente` y `/azar` devuelven **siempre el link** del problema, también con `todos` o un nombre, en grupo y por privado.
 - Nombre que no existe: `No conozco a «X». Están: Andrea, Salomon, Mateo.`
 - Rating sin pendientes: `Ya no te queda ninguno de 1700. Te quedan de: 1800, 1900.`
 
