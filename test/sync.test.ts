@@ -264,3 +264,28 @@ describe("listas sin su primer corte", () => {
     expect((await avances())[0]).toBeNull();
   });
 });
+
+describe("quien recibe otra lista sin terminar la anterior", () => {
+  const nueva = (...solved: string[]): ListData => ({ items: ["X", "Y", "Z"].map((k) => ({ key: k, label: "1300", name: k, url: "" })), solved });
+  async function dias(porDia: Record<string, ListData>) {
+    await env.DB.exec("DELETE FROM snapshots; UPDATE people SET items_json = NULL, terminado_en = NULL, avance_json = NULL;");
+    const cohort = { ...(await activeCohorts(env.DB))[0], fecha_inicio: "2026-11-01", dias_sin_envio: "" };
+    let fecha = "";
+    for (const [f, a] of Object.entries(porDia))
+      await syncCohort(env.DB, fakeSource({ demoLista0000001: a, demoLista0000002: lista(), demoLista0000003: lista() }), cohort, (fecha = f));
+    return cohortMetrics(await loadCohortInput(env.DB, cohort, fecha)).people.find((x) => x.name === "Andrea")!;
+  }
+
+  it("la nueva se mide desde su primer corte, no desde el día 1 de la cohorte", async () => {
+    const primero = await dias({ "2026-12-01": lista("A"), "2026-12-02": lista("A", "B"), "2026-12-03": nueva() });
+    expect(primero).toMatchObject({ baseline: true, solved: 0, diasSinResolver: 0, faltanParaRitmo: 1 });
+    const segundo = await dias({ "2026-12-02": lista("A", "B"), "2026-12-03": nueva(), "2026-12-04": nueva("X") });
+    expect(segundo).toMatchObject({ cumplio: true, racha: 1, faltanParaRitmo: 1 });
+    expect(segundo.hoy.map((i) => i.key)).toEqual(["X"]);
+  });
+
+  it("quitarle un problema a la misma lista no la reinicia", async () => {
+    const corta: ListData = { items: ["A", "B", "D"].map((k) => ({ key: k, label: "1300", name: k, url: "" })), solved: ["A", "B"] };
+    expect(await dias({ "2026-12-01": lista(), "2026-12-02": lista("A", "C"), "2026-12-03": corta })).toMatchObject({ baseline: false, solvedAntes: 2 });
+  });
+});

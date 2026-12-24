@@ -87,6 +87,9 @@ Sale junto con el mensaje del grupo (de lunes a viernes), con plantillas y sin L
 - **Modo activo:** solo a quien ya le escribió al bot por privado (`people.inicio_privado`, se marca con cualquier comando en privado; Telegram no deja que el bot escriba primero) y no hizo `/silencio`.
 - **Modo ensayo:** todos van al coach con `🔒 Privado para <nombre>:` delante, para revisarlos.
 - **Lista terminada:** aviso al coach para que arme otra (`npm run persona -- editar <id> --lista <token>`). Sale del ranking después de ese mensaje y vuelve en el primer corte con la lista nueva, que se mide aparte: ese día cuenta como el primero, y la racha y el ritmo empiezan de nuevo.
+- **Otra lista sin haber terminado la anterior:** igual, se mide aparte desde su primer corte (se nota porque la mayoría de lo resuelto antes no está en la nueva; si no había resuelto nada, el ritmo sigue contando desde el día 1).
+- **Si todos terminaron,** no se manda nada hasta que alguien reciba otra lista.
+- **Si el hub rechaza el mensaje del grupo** (429 o 5xx), se reintenta cada 5 minutos durante media hora.
 - **Empezar de cero** (listas nuevas con las viejas a medias): `npm run persona -- editar <id> --lista <token>` a cada uno y `npm run cohorte -- editar <id> --inicio <hoy>`. Los cortes anteriores a `fecha_inicio` dejan de contar, sin borrarse; hasta el primer corte nuevo, `/progreso` muestra lo último que leyó el cron.
 
 Secrets (`npx wrangler secret put …`): `GROQ_API_KEY`, `HUB_API_KEY`, `HUB_CALLBACK_SECRET`, `HUB_URL`.

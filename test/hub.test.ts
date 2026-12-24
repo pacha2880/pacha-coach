@@ -170,6 +170,36 @@ describe("tick del cron", () => {
     expect(await env.DB.prepare("SELECT estado, motivo FROM sent_log").first()).toEqual({ estado: "error", motivo: "hub /send 500" });
   });
 
+  it("si el hub rechazó el mensaje, el siguiente tick lo reintenta y sale una sola vez", async () => {
+    const caido = { send: async () => Promise.reject(new Error("hub /send 502")) };
+    const deps = { db: env.DB, source: fuente({}), writer: null, now: D29 };
+    expect((await tick({ ...deps, hub: caido }))[0].resultado).toBe("error");
+    const hub = mockHub();
+    const cincoDespues = new Date(D29.getTime() + 5 * 60_000);
+    expect((await tick({ ...deps, hub, now: cincoDespues }))[0].resultado).toBe("enviado");
+    expect(await tick({ ...deps, hub, now: cincoDespues })).toEqual([]);
+    expect(grupo(hub.sent)).toHaveLength(1);
+  });
+
+  it("no reintenta pasada la media hora, ni si no se sabe si el mensaje llegó", async () => {
+    const deps = { db: env.DB, source: fuente({}), writer: null, now: D29 };
+    await tick({ ...deps, hub: { send: async () => Promise.reject(new Error("hub /send 500")) } });
+    expect(await tick({ ...deps, hub: mockHub(), now: new Date(D29.getTime() + 60 * 60_000) })).toEqual([]);
+    await env.DB.exec("UPDATE sent_log SET motivo = 'The operation was aborted due to timeout';");
+    expect(await tick({ ...deps, hub: mockHub() })).toEqual([]);
+  });
+
+  it("cuando todos terminaron, festeja una vez y después no manda reportes vacíos", async () => {
+    const at = async (iso: string, n: number) => {
+      const hub = mockHub();
+      const [r] = await tick({ db: env.DB, source: fuente({ [TOK.a]: n, [TOK.s]: n, [TOK.m]: n }), writer: null, hub, now: new Date(iso) });
+      return { r: r.resultado, sent: hub.sent };
+    };
+    await at("2026-11-30T01:05:00Z", 34);
+    expect(grupo((await at("2026-12-01T01:05:00Z", 35)).sent)[0].texto).toContain("🏁 terminó la lista");
+    expect(await at("2026-12-02T01:05:00Z", 35)).toEqual({ r: "sin_envio", sent: [] });
+  });
+
   it(`procesa como máximo ${MAX_POR_TICK} cohortes por tick; otra cohorte es solo otra fila`, async () => {
     for (const [i, n] of [2, 3, 4].entries()) {
       await env.DB.prepare(

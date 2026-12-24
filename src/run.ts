@@ -2,7 +2,7 @@ import type { Hub } from "./adapters/hub";
 import type { ListSource } from "./adapters/lists";
 import type { PhraseWriter } from "./adapters/llm";
 import { cohortMetrics } from "./core/metrics";
-import { addDays, dueFecha, weekday } from "./core/time";
+import { addDays, dueFecha, localNow, weekday } from "./core/time";
 import type { Tono } from "./core/types";
 import { reportePrivado } from "./core/comandos";
 import type { CohortMetrics } from "./core/metrics";
@@ -22,16 +22,23 @@ export type Deps = {
 /** Groq: 8.000 tokens/min y ~2.500 por llamada → como máximo 2 cohortes por tick de 5 min. */
 export const MAX_POR_TICK = 2;
 
+/** Si el hub rechazó el mensaje (429 o 5xx, no llegó a nadie), se reintenta en cada tick durante este rato. */
+export const REINTENTO_MIN = 30;
+const RECHAZADO = "estado = 'error' AND (motivo = 'hub /send 429' OR motivo LIKE 'hub /send 5%')";
+const minutos = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
 /** Cohortes cuya hora_envio ya pasó hoy y que todavía no tienen fila en sent_log. */
 export async function cohortesVencidas(db: D1Database, now: Date): Promise<{ cohort: Cohort; fecha: string }[]> {
   const out: { cohort: Cohort; fecha: string }[] = [];
+  const otraVez: typeof out = [];
   for (const cohort of await activeCohorts(db)) {
     const fecha = dueFecha(now, cohort.hora_envio, cohort.zona_horaria);
     if (!fecha) continue;
-    const ya = await db.prepare("SELECT 1 FROM sent_log WHERE cohort_id = ? AND fecha = ?").bind(cohort.id, fecha).first();
+    const ya = await db.prepare(`SELECT ${RECHAZADO} AS rechazado FROM sent_log WHERE cohort_id = ? AND fecha = ?`).bind(cohort.id, fecha).first<{ rechazado: number }>();
     if (!ya) out.push({ cohort, fecha });
+    else if (ya.rechazado && minutos(localNow(now, cohort.zona_horaria).hhmm) - minutos(cohort.hora_envio) <= REINTENTO_MIN) otraVez.push({ cohort, fecha });
   }
-  return out;
+  return [...out, ...otraVez]; // los reintentos al final: no le quitan el turno a quien todavía no salió
 }
 
 async function historial(db: D1Database, cohortId: number, fecha: string) {
@@ -52,7 +59,10 @@ async function historial(db: D1Database, cohortId: number, fecha: string) {
 export async function procesarCohorte(deps: Deps, cohort: Cohort, fecha: string): Promise<"enviado" | "sin_envio" | "omitido" | "error"> {
   const { db } = deps;
   // Reserva el día: si otro tick ya lo tomó, no hace nada (no se manda dos veces).
-  const claim = await db.prepare("INSERT INTO sent_log (cohort_id, fecha) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(cohort.id, fecha).run();
+  const claim = await db
+    .prepare(`INSERT INTO sent_log (cohort_id, fecha) VALUES (?, ?) ON CONFLICT DO UPDATE SET estado = 'enviando', motivo = NULL WHERE ${RECHAZADO}`)
+    .bind(cohort.id, fecha)
+    .run();
   if (!claim.meta.changes) return "omitido";
 
   try {
@@ -63,6 +73,11 @@ export async function procesarCohorte(deps: Deps, cohort: Cohort, fecha: string)
       return "sin_envio";
     }
     const m = cohortMetrics(await loadCohortInput(db, cohort, fecha));
+    // Todos terminaron y ya se festejó: no hay nada que reportar hasta que alguien reciba otra lista.
+    if (m.people.length > 0 && m.ranking.length === 0) {
+      await db.prepare("UPDATE sent_log SET estado = 'sin_envio', motivo = 'todos terminaron' WHERE cohort_id = ? AND fecha = ?").bind(cohort.id, fecha).run();
+      return "sin_envio";
+    }
     // Cohorte sin grupo (alumnos individuales): no hay mensaje grupal ni LLM, solo los reportes privados.
     if (cohort.modo === "activo" && !cohort.group_address) {
       const n = await enviarPrivados(deps, cohort, m);

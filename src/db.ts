@@ -92,17 +92,20 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
     let i = suyos.length - 1;
     while (suyos[i]?.completa) i--; // la de ahora también puede estar terminada
     while (i >= 0 && !suyos[i].completa) i--;
-    const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
-    const antes = new Set(suyos[i]?.solved);
     const items = p.items_json ? (JSON.parse(p.items_json) as Item[]) : [];
     if (conAvance && p.avance_json) {
       const solved = JSON.parse(p.avance_json) as string[];
       // Si ya tenía cortes, son de otra lista: el ritmo de esta empieza hoy.
       return { id: p.id, name: p.name, items, history: [{ fecha, solved }], dataOk: true, sinCorte: true, terminadoEn: null, otraLista: suyos.length ? { desde: fecha, yaResueltos: 0 } : null };
     }
-    // Le cambiaron la lista después del último corte (persona.ts la copia al asignarla): esos resueltos son de la anterior.
+    // Le cambiaron la lista sin terminarla: los cortes con la mayoría de sus resueltos fuera de la de ahora son de la anterior.
     const claves = new Set(items.map((it) => it.key));
-    if (history.at(-1)?.solved.some((k) => !claves.has(k))) return { id: p.id, name: p.name, items, history: [], dataOk: false, terminadoEn: null, otraLista: null };
+    const deOtra = (s: string[]) => s.length > 0 && s.filter((k) => !claves.has(k)).length * 2 > s.length;
+    if (claves.size) for (let j = suyos.length - 1; j > i; j--) if (deOtra(suyos[j].solved)) i = j;
+    // Todavía no hay ningún corte de la de ahora (persona.ts la copia al asignarla).
+    if (i >= 0 && i === suyos.length - 1) return { id: p.id, name: p.name, items, history: [], dataOk: false, terminadoEn: null, otraLista: null };
+    const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
+    const antes = new Set(suyos[i]?.solved);
     return {
       id: p.id,
       name: p.name,
