@@ -1,7 +1,7 @@
 import { NOMBRE_DIA } from "./header";
 import type { CohortMetrics } from "./metrics";
 import { frasesAplicables } from "./phrases";
-import { mesAnio } from "./time";
+import { cuandoTermina } from "./time";
 import type { Tono } from "./types";
 
 const DESCRIPCION: Record<Tono, string> = {
@@ -38,9 +38,9 @@ export function datosDelDia(m: CohortMetrics) {
       total_de_la_lista: p.total,
       ...(p.diasSinResolver >= 2 ? { dias_seguidos_sin_resolver: p.diasSinResolver } : {}),
       ...(p.racha >= 2 ? { racha_de_dias_cumpliendo: p.racha } : {}),
-      ...(!p.cumplio && p.proyeccion ? { a_este_ritmo_termina_en: mesAnio(p.proyeccion) } : {}),
+      ...(!p.cumplio && p.proyeccion ? { a_este_ritmo_termina_la_lista: cuandoTermina(p.proyeccion, m.fecha) } : {}),
       ...(p.bandasCerradasHoy.length ? { cerro_la_banda: p.bandasCerradasHoy.map(Number) } : {}),
-      ...(p.primerRatingHoy.length ? { primer_problema_de_rating: p.primerRatingHoy.map(Number) } : {}),
+      ...(p.primerRatingHoy.length ? { primer_problema_de_rating_en_esta_lista: p.primerRatingHoy.map(Number) } : {}),
       ...(p.terminoHoy ? { termino_la_lista: true } : {}),
       ...(!p.dataOk ? { sin_datos_hoy: true } : {}),
     })),
@@ -64,7 +64,8 @@ export function construirPrompt(m: CohortMetrics, tono: Tono): { system: string;
     "Reglas:",
     "- Búrlate de la inacción, nunca de la persona. Sin insultos ni groserías.",
     "- Nunca le reclames ni le pidas más a alguien de la lista cumplieron.",
-    "- Celebra solo logros que estén en los datos: cerro_la_banda, primer_problema_de_rating, termino_la_lista, racha_de_dias_cumpliendo. Si un campo no aparece, ese logro no pasó.",
+    "- Celebra solo logros que estén en los datos: cerro_la_banda, primer_problema_de_rating_en_esta_lista, termino_la_lista, racha_de_dias_cumpliendo. Si un campo no aparece, ese logro no pasó.",
+    "- primer_problema_de_rating_en_esta_lista es el primero de esa lista, no de su vida: di 'su primer 1300 de la lista'.",
     "- Di 'todos' solo si todos_cumplieron es true.",
     "- Escribe los nombres exactamente como vienen, sin agregar ni quitar tildes.",
     "- Usa solo números que aparezcan en los datos. No inventes cifras, fechas ni problemas, y no sumes.",
@@ -113,6 +114,9 @@ export function validarFrase(raw: unknown, datos: Partial<Datos>): { ok: true; f
     return prefijo.length === 1 ? prefijo[0].nombre : w;
   });
 
+  // «Su primer 1300» suena a que es el primero de su vida: los datos solo saben de esta lista.
+  frase = frase.replace(/\b(primer (?:problema )?(?:de )?(?:rating )?[1-3]\d00)\b(?! (?:de|en) (?:la|su|esta) lista)/giu, "$1 de la lista");
+
   // Afirmaciones que contradicen los datos.
   const f = sinTildes(frase);
   if (!datos.todos_cumplieron && /\b(todos|los tres|nadie fallo)\b/.test(f) && /(ac|cumpl|resolv)/.test(f) && !/\bno\b|\bni\b/.test(f))
@@ -123,7 +127,7 @@ export function validarFrase(raw: unknown, datos: Partial<Datos>): { ok: true; f
     if (/cerraron/.test(f) && cerraron.length < 2) return { ok: false, motivo: "dice que varios cerraron banda" };
   }
   if (/racha/.test(f) && !personas.some((p) => "racha_de_dias_cumpliendo" in p)) return { ok: false, motivo: "habla de una racha que no hay" };
-  if (/\bprimer\b/.test(f) && /(rating|1[6-9]00|2000|problema de)/.test(f) && !personas.some((p) => "primer_problema_de_rating" in p))
+  if (/\bprimer\b/.test(f) && /(rating|[1-3]\d00|problema de)/.test(f) && !personas.some((p) => "primer_problema_de_rating_en_esta_lista" in p))
     return { ok: false, motivo: "habla de un primer rating que no pasó" };
 
   // "Nadie resolvió" / "sin AC" contra lo que de verdad se resolvió.

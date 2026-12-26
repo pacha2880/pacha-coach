@@ -1,6 +1,6 @@
-import { NOMBRE_DIA } from "./header";
+import { faltan, NOMBRE_DIA } from "./header";
 import type { CohortMetrics, PersonMetrics } from "./metrics";
-import { diffDays, mesAnio, weekday } from "./time";
+import { cuandoTermina, diffDays, weekday } from "./time";
 import type { Item } from "./types";
 
 /** Comandos que responde pacha-coach. Todo lo demás (texto libre, menciones) no es suyo. */
@@ -75,24 +75,26 @@ function bandas(p: PersonMetrics): string {
 }
 
 /** `otro`: en tercera persona, para quien pregunta por alguien más. */
-function estado(p: PersonMetrics, meta: number, otro = false): string[] {
+function estado(p: PersonMetrics, meta: number, hoy: string, otro = false): string[] {
+  if (terminada(p)) return [otro ? "🏁 Ya terminó la lista" : LISTA_TERMINADA];
   const out: string[] = [];
   if (p.racha >= 2) out.push(`🔥 Racha: ${p.racha} días seguidos cumpliendo`);
   else if (p.diasSinResolver >= 2) out.push(`🫠 ${p.diasSinResolver} días sin resolver`);
-  if (p.faltanParaRitmo > 0) out.push(`📉 ${otro ? "Le" : "Te"} faltan ${p.faltanParaRitmo} para ir a ${meta} por día desde el día 1`);
+  if (p.faltanParaRitmo > 0) out.push(`📉 ${otro ? "Le" : "Te"} ${faltan(p.faltanParaRitmo)} para ir a ${meta} por día desde el día 1`);
   else out.push(`📈 ${otro ? "Va" : "Vas"} al día con la meta`);
-  if (p.solved < p.total && p.proyeccion) out.push(`🗓 A este ritmo ${otro ? "termina" : "terminas"} en ${mesAnio(p.proyeccion)}`);
+  if (p.solved < p.total && p.proyeccion) out.push(`🗓 A este ritmo ${otro ? "termina" : "terminas"} ${cuandoTermina(p.proyeccion, hoy)}`);
   return out;
 }
 
 /** /progreso en privado: completo. */
 export function progresoPrivado(p: PersonMetrics, m: CohortMetrics, c: CohortInfo): string {
-  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...estado(p, c.meta), `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
+  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...estado(p, c.meta, m.fecha), `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
 }
 
 /** /progreso en el grupo: 1 o 2 líneas, porque suma presión pública. */
 export function progresoGrupo(p: PersonMetrics, m: CohortMetrics): string {
-  const extra = p.racha >= 2 ? `🔥 ${p.racha} días seguidos` : p.diasSinResolver >= 2 ? `🫠 ${p.diasSinResolver} días sin resolver` : p.faltanParaRitmo > 0 ? `le faltan ${p.faltanParaRitmo} para ir al día` : "va al día";
+  if (terminada(p)) return `🏁 ${p.name} · ${p.solved}/${p.total} · ya terminó la lista`;
+  const extra = p.racha >= 2 ? `🔥 ${p.racha} días seguidos` : p.diasSinResolver >= 2 ? `🫠 ${p.diasSinResolver} días sin resolver` : p.faltanParaRitmo > 0 ? `le ${faltan(p.faltanParaRitmo)} para ir al día` : "va al día";
   const conLista = m.ranking.filter((x) => !sinLista(x)); // el mismo puesto que en /progreso todos
   const puesto = conLista.indexOf(p) + 1;
   return `📊 ${p.name} · ${p.solved}/${p.total} · ${extra}${puesto > 0 ? ` · ${puesto}.º de ${conLista.length}` : ""}`;
@@ -232,7 +234,7 @@ export function bloqueProblemas(m: CohortMetrics, c: CohortInfo, x: Pedido, ids:
     if (sinProblemas(p)) return `❔ ${p.name}: todavía no tengo su lista`;
     if (terminada(p)) return `🏁 ${p.name}: ya terminó la lista`;
     const n = p.pendientes.length;
-    const quien = `${p.name} (${[n === 1 ? "falta 1" : `faltan ${n}`, datosViejos(p, m)].filter(Boolean).join(", ")})`;
+    const quien = `${p.name} (${[faltan(n), datosViejos(p, m)].filter(Boolean).join(", ")})`;
     const it = elegir(p, x);
     return it ? `${quien}: ${problema(it)}\n${it.url}` : `${quien}: ${agotado(p, x, false)}`;
   });
@@ -242,9 +244,8 @@ export function bloqueProblemas(m: CohortMetrics, c: CohortInfo, x: Pedido, ids:
 /** /progreso de otra persona: lo mismo que ve ella, en tercera persona. */
 export function progresoDe(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enGrupo: boolean): string {
   if (sinLista(p)) return sinDatos(p, c, p.name);
-  if (enGrupo) return terminada(p) ? `🏁 ${p.name} · ${p.solved}/${p.total} · ya terminó la lista` : progresoGrupo(p, m);
-  const lineas = terminada(p) ? ["🏁 Ya terminó la lista"] : estado(p, c.meta, true);
-  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...lineas, `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
+  if (enGrupo) return progresoGrupo(p, m);
+  return [`📊 ${p.name} · ${p.solved}/${p.total} · día ${m.dia}`, ...estado(p, c.meta, m.fecha, true), `Bandas: ${bandas(p)}`, "", `(${cortePersona(p, m, c)})`].join("\n");
 }
 
 /** /progreso todos (y el coach, que no tiene lista): el ranking. `ids` deja solo a algunos, con su puesto real. */
@@ -306,7 +307,7 @@ export function reportePrivado(p: PersonMetrics, m: CohortMetrics): string | nul
   if (p.racha >= 2) lineas.push(`🔥 Racha: ${p.racha} días seguidos`);
   else if (p.diasSinResolver >= 2) lineas.push(`⏳ Van ${p.diasSinResolver} días sin resolver`);
   for (const b of p.bandasCerradasHoy) lineas.push(`🎯 Cerraste la banda ${b}`);
-  if (!p.baseline && !p.terminoHoy) lineas.push(`📊 ${p.solved}/${p.total}${p.faltanParaRitmo > 0 ? ` · te faltan ${p.faltanParaRitmo} para ir al día` : " · vas al día"}`);
+  if (!p.baseline && !p.terminoHoy) lineas.push(`📊 ${p.solved}/${p.total}${p.faltanParaRitmo > 0 ? ` · te ${faltan(p.faltanParaRitmo)} para ir al día` : " · vas al día"}`);
   if (p.siguiente && !p.terminoHoy) lineas.push(`👉 Mañana: ${p.siguiente.key} · ${p.siguiente.name}${p.siguiente.label ? ` (${p.siguiente.label})` : ""}`, p.siguiente.url);
   lineas.push("", "(/silencio para dejar de recibir este reporte)");
   return lineas.join("\n");

@@ -1,3 +1,7 @@
+import { progresoGrupo } from "../src/core/comandos";
+import { progresoPrivado } from "../src/core/comandos";
+import { cuandoTermina } from "../src/core/time";
+import { frasesAplicables } from "../src/core/phrases";
 import { describe, expect, it } from "vitest";
 import { cohortMetrics } from "../src/core/metrics";
 import { elegirTono, tonosCandidatos } from "../src/core/tone";
@@ -261,5 +265,30 @@ describe("reporte privado", () => {
     expect(c).toContain("✅ Cumpliste: +3 desde el viernes.");
     expect(c).toContain("🔥 Racha: 3 días seguidos");
     expect(c).toContain("👉 Mañana: P9");
+  });
+});
+
+describe("listas cortas", () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ key: `P${i}`, label: "1300", name: `P${i}`, url: "" }));
+  const h = (fecha: string, n: number) => ({ fecha, solved: items.slice(0, n).map((i) => i.key) });
+  const p = (id: number, name: string, a: number, b: number, terminadoEn: string | null = null) => ({ id, name, items, history: [h("2026-12-23", 0), h("2027-01-07", a), h("2027-01-08", b)], dataOk: true, terminadoEn, otraLista: null });
+  const c = { horaEnvio: "21:00", meta: 1, diasSinEnvio: [] };
+  const m = cohortMetrics({ fecha: "2027-01-08", fechaInicio: "2026-12-23", metaPorDia: 1, diasSinEnvio: [], people: [p(1, "Ana", 10, 10, "2027-01-07"), p(2, "Beto", 5, 5), p(3, "Carla", 8, 9)] });
+  const [ana, beto, carla] = m.people;
+
+  it("nunca se piden más problemas de los que quedan", () => {
+    expect([ana, beto, carla].map((x) => x.faltanParaRitmo)).toEqual([0, 5, 1]);
+    expect(progresoPrivado(carla, m, c)).toContain("Te falta 1 para ir a 1 por día");
+  });
+  it("a quien terminó no se le reclama nada en su propio /progreso", () => {
+    expect(progresoGrupo(ana, m)).toBe("🏁 Ana · 10/10 · ya terminó la lista");
+    expect(progresoPrivado(ana, m, c)).toContain("Pídele otra al coach");
+    for (const t of [progresoGrupo(ana, m), progresoPrivado(ana, m, c)]) expect(t).not.toMatch(/sin resolver|falta/);
+  });
+  it("si termina pronto se dice el día; el chiste de «obsoleto» queda para cuando falta mucho", () => {
+    expect(cuandoTermina("2027-01-11", "2026-12-24")).toBe("el 11 de enero");
+    expect(cuandoTermina("2027-08-14", "2026-12-24")).toBe("en agosto de 2027");
+    expect(progresoPrivado(beto, m, c)).toMatch(/A este ritmo terminas el \d+ de enero/);
+    expect(frasesAplicables("enojado", m).map((f) => f.id)).not.toContain("enojado-3");
   });
 });

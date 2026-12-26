@@ -10,6 +10,7 @@
 import { contestGeneratorSource } from "../src/adapters/lists";
 import { httpHub } from "../src/adapters/hub";
 import { cohortMetrics } from "../src/core/metrics";
+import { faltan } from "../src/core/header";
 import { addDays, localNow, weekday } from "../src/core/time";
 import type { PersonInput } from "../src/core/types";
 import { d1, devVar } from "./d1";
@@ -43,7 +44,7 @@ const m = cohortMetrics({ fecha, fechaInicio: cohorte.fecha_inicio, metaPorDia: 
 const lineas = [...m.people]
   .sort((a, b) => b.solved - a.solved)
   .map((p) => {
-    const falta = p.faltanParaRitmo > 0 ? `le faltan ${p.faltanParaRitmo} para ir a ${cohorte.meta_por_dia} por día` : "va al día 🔥";
+    const falta = p.faltanParaRitmo > 0 ? `le ${faltan(p.faltanParaRitmo)} para ir a ${cohorte.meta_por_dia} por día` : "va al día 🔥";
     return `${p.solved === m.ranking[0].solved ? "🥇" : "📊"} ${p.name} · ${p.solved}/${p.total} · ${falta}`;
   });
 

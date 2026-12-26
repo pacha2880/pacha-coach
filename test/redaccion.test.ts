@@ -281,3 +281,11 @@ describe("groqWriter", () => {
     await expect(w.write("s", "u")).rejects.toThrow("429");
   });
 });
+
+it("«su primer 1300» se aclara: es el primero de la lista, no de su vida", () => {
+  const d = { personas: [{ nombre: "Kevin", primer_problema_de_rating_en_esta_lista: [1300], resolvio_en_el_periodo: 1 }] } as never;
+  const frase = (t: string) => validarFrase(t, d);
+  expect(frase("Kevin sacó su primer 1300. ¡Bien!")).toEqual({ ok: true, frase: "Kevin sacó su primer 1300 de la lista. ¡Bien!" });
+  expect(frase("Kevin sacó su primer 1300 de la lista.")).toEqual({ ok: true, frase: "Kevin sacó su primer 1300 de la lista." });
+  expect(validarFrase("Kevin sacó su primer 1300.", { personas: [{ nombre: "Kevin", problemas: [{ id: "1A", rating: 1300 }] }] } as never).ok).toBe(false);
+});

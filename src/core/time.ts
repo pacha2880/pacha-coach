@@ -39,6 +39,14 @@ export function dueFecha(now: Date, horaEnvio: string, timeZone: string): string
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
+/** Cuándo termina, con su preposición: con el día si falta poco («el 11 de enero»), si no el mes («en agosto de 2027»). */
+export function cuandoTermina(fecha: string, hoy: string): string {
+  if (diffDays(fecha, hoy) > CERCA_DIAS) return `en ${mesAnio(fecha)}`;
+  const [, m, d] = fecha.split("-").map(Number);
+  return `el ${d} de ${MESES[m - 1]}`;
+}
+export const CERCA_DIAS = 60;
+
 /** '2027-08-14' → 'agosto de 2027' */
 export function mesAnio(fecha: string): string {
   const [y, m] = fecha.split("-");

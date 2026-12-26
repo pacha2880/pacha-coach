@@ -152,9 +152,9 @@ describe("por nombre", () => {
   });
   it("/progreso de otra persona va en tercera persona", async () => {
     const r = await cmd("/progreso mateo", "ct_p1");
-    expect(r).toContain("📊 Mateo · 2/10 · día 21\n📉 Le faltan 19 para ir a 1 por día desde el día 1\n🗓 A este ritmo termina en ");
+    expect(r).toContain("📊 Mateo · 2/10 · día 21\n📉 Le faltan 8 para ir a 1 por día desde el día 1\n🗓 A este ritmo termina en ");
     expect(r).toContain("corte de las 21:00 del lunes");
-    expect(await cmd("/progreso mateo", "ct_p1", { grupo: "ct_grupo_a" })).toBe("📊 Mateo · 2/10 · le faltan 19 para ir al día · 2.º de 3");
+    expect(await cmd("/progreso mateo", "ct_p1", { grupo: "ct_grupo_a" })).toBe("📊 Mateo · 2/10 · le faltan 8 para ir al día · 2.º de 3");
   });
   it("su propio nombre responde lo mismo que sin argumento", async () => {
     for (const c of ["/siguiente", "/progreso", "/azar"])

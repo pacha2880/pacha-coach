@@ -177,7 +177,8 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
     diasSinResolver,
     racha,
     proyeccion,
-    faltanParaRitmo: Math.max(0, diaLista * meta - hechos),
+    // Nunca más de los que le quedan: una lista de 10 en el día 17 no debe 17.
+    faltanParaRitmo: Math.max(0, Math.min(restantes, diaLista * meta - hechos)),
     bandas: bNow,
     bandasCerradasHoy,
     primerRatingHoy,

@@ -1,5 +1,5 @@
 import type { CohortMetrics, PersonMetrics } from "./metrics";
-import { mesAnio } from "./time";
+import { CERCA_DIAS, diffDays, mesAnio } from "./time";
 import type { Tono } from "./types";
 
 type Slots = Record<string, string | number>;
@@ -43,7 +43,8 @@ function seBusca(m: CohortMetrics): Slots | null {
 }
 function lento(m: CohortMetrics): Slots | null {
   const p = [...m.evaluables].filter((x) => x.proyeccion).sort((a, b) => b.proyeccion!.localeCompare(a.proyeccion!))[0];
-  return p && !p.cumplio ? { nombre: p.name, fecha: mesAnio(p.proyeccion!) } : null;
+  // El chiste es que falta muchísimo: si termina en unas semanas, no aplica.
+  return p && !p.cumplio && diffDays(p.proyeccion!, m.fecha) > CERCA_DIAS ? { nombre: p.name, fecha: mesAnio(p.proyeccion!) } : null;
 }
 /** Competitivo presiona al más atrasado de los que hoy no cumplieron, nunca a quien sí cumplió. */
 const ventaja = (m: CohortMetrics) =>
@@ -63,7 +64,7 @@ export const BANCO: Frase[] = [
       return p && p.hoy.length >= 2 ? { nombre: p.name, n: p.hoy.length } : null;
     },
   },
-  { id: "alegre-5", tono: "alegre", texto: "Primer {rating} de {nombre}. Hoy se celebra, mañana se sigue.", slots: primerRating },
+  { id: "alegre-5", tono: "alegre", texto: "Primer {rating} de la lista para {nombre}. Hoy se celebra, mañana se sigue.", slots: primerRating },
   { id: "alegre-6", tono: "alegre", texto: "Todos con AC. Hoy el bot se va a dormir tranquilo.", slots: todos },
   {
     id: "alegre-7",
