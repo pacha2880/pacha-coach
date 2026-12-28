@@ -1,5 +1,5 @@
 import { ventanaDe } from "./core/metrics";
-import { addDays } from "./core/time";
+import { addDays, localNow } from "./core/time";
 import type { CohortInput, Item, PersonInput } from "./core/types";
 
 export type Cohort = {
@@ -29,6 +29,8 @@ export type Person = {
   terminado_en: string | null;
   /** Claves resueltas de una lista que todavía no tiene corte; NULL desde su primer corte. */
   avance_json: string | null;
+  /** Lo que leyó el cron después del último corte: {solved, leido}; NULL si no leyó nada desde entonces. */
+  hoy_json: string | null;
   /** Primera vez que le escribió al bot por privado: desde ahí se le puede mandar el reporte. */
   inicio_privado: string | null;
 };
@@ -71,9 +73,9 @@ export async function ultimosCortes(db: D1Database, cohorts: Cohort[]): Promise<
 /**
  * Arma la entrada del núcleo: ítems y snapshots de cada persona hasta `fecha`. Los anteriores a
  * fecha_inicio no cuentan: moverla a hoy al dar listas nuevas es empezar de cero sin borrar nada.
- * `conAvance` (los comandos): quien no tiene corte de su lista entra con lo último que leyó el cron.
+ * `hoy` (la fecha local, solo los comandos): cada persona entra con lo último que leyó el cron, aunque no tenga corte.
  */
-export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string, conAvance = false): Promise<CohortInput> {
+export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: string, hoy?: string): Promise<CohortInput> {
   const people = await cohortPeople(db, cohort.id);
   const rows = (
     await db
@@ -93,7 +95,7 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
     while (suyos[i]?.completa) i--; // la de ahora también puede estar terminada
     while (i >= 0 && !suyos[i].completa) i--;
     const items = p.items_json ? (JSON.parse(p.items_json) as Item[]) : [];
-    if (conAvance && p.avance_json) {
+    if (hoy && p.avance_json) {
       const solved = JSON.parse(p.avance_json) as string[];
       // Si ya tenía cortes, son de otra lista: el ritmo de esta empieza hoy.
       return { id: p.id, name: p.name, items, history: [{ fecha, solved }], dataOk: true, sinCorte: true, terminadoEn: null, otraLista: suyos.length ? { desde: fecha, yaResueltos: 0 } : null };
@@ -106,14 +108,23 @@ export async function loadCohortInput(db: D1Database, cohort: Cohort, fecha: str
     if (i >= 0 && i === suyos.length - 1) return { id: p.id, name: p.name, items, history: [], dataOk: false, terminadoEn: null, otraLista: null };
     const history = suyos.slice(i + 1).map(({ fecha, solved }) => ({ fecha, solved }));
     const antes = new Set(suyos[i]?.solved);
+    const otraLista = i >= 0 ? { desde: history[0].fecha, yaResueltos: history[0].solved.filter((k) => antes.has(k)).length } : null;
+    const lectura = hoy && p.hoy_json && history.length ? (JSON.parse(p.hoy_json) as { solved: string[]; leido: string }) : null;
+    // Después del corte de hoy, lo nuevo ya es del día siguiente.
+    const enCurso = hoy && hoy > fecha ? hoy : addDays(fecha, 1);
+    const ultimo = new Set(history.at(-1)?.solved);
+    const hayNuevos = !!lectura?.solved.some((k) => !ultimo.has(k));
+    if (hayNuevos) history.push({ fecha: enCurso, solved: lectura!.solved });
     return {
       id: p.id,
       name: p.name,
       items,
       history,
-      dataOk: history.at(-1)?.fecha === fecha,
+      dataOk: hayNuevos || history.at(-1)?.fecha === fecha,
+      leido: lectura ? localNow(new Date(lectura.leido), cohort.zona_horaria).hhmm : undefined,
+      hoy: hayNuevos ? enCurso : undefined,
       terminadoEn: p.terminado_en && p.terminado_en <= yaFestejado ? p.terminado_en : null,
-      otraLista: i >= 0 ? { desde: history[0].fecha, yaResueltos: history[0].solved.filter((k) => antes.has(k)).length } : null,
+      otraLista,
     };
   });
   return { fecha, fechaInicio: cohort.fecha_inicio, metaPorDia: cohort.meta_por_dia, people: input, diasSinEnvio: diasSinEnvio(cohort) };

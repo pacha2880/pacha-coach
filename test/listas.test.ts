@@ -412,6 +412,32 @@ describe("quién ve a quién", () => {
     expect(await cmd("/progreso mateo", "ct_coach")).toContain("corte de las 21:00 del lunes");
   });
 
+  it("cuenta lo resuelto después del corte, sin sumar todavía el día en curso ni inventar rachas", async () => {
+    const MARTES = new Date("2026-12-01T22:21:00Z"); // 18:21 en Bolivia
+    const p = (texto: string, remitente: string, grupo?: string, now = MARTES) =>
+      responderComando(env.DB, hub, { texto, remitente, chat: grupo ?? remitente, chat_tipo: grupo ? "group" : "private", nombre: "X" }, () => 0, now);
+    const leer = (id: number, solved: string[]) =>
+      env.DB.prepare("UPDATE people SET hoy_json = ? WHERE id = ?").bind(JSON.stringify({ solved, leido: "2026-12-01T22:18:00.000Z" }), id).run();
+    await env.DB.prepare("UPDATE cohorts SET fecha_inicio = '2026-11-26' WHERE id = 1").run(); // el lunes fue el día 5
+    await env.DB.prepare("INSERT INTO snapshots (person_id, fecha, solved_json, solved, total) VALUES (2, '2026-11-29', '[\"P1\"]', 1, 10), (3, '2026-11-29', '[\"P2\"]', 1, 10)").run();
+    expect(await p("/progreso", "ct_p3", "ct_grupo_a")).toBe("📊 Mateo · 2/10 · le faltan 3 para ir al día · 2.º de 3");
+    await leer(1, ["P1", "P2", "P3"]);
+    await leer(2, ["P1"]);
+    expect(await p("/progreso todos", "ct_p3")).toContain("(corte de las 21:00 del lunes)"); // falta leer a Mateo
+    await leer(3, ["P2", "P7", "P1"]);
+    expect(await p("/progreso", "ct_coach", "ct_grupo_a")).toBe("📋 Andrea 3/10 · Mateo 3/10 · José Pérez 1/10");
+    expect(await p("/progreso", "ct_p3", "ct_grupo_a")).toBe("📊 Mateo · 3/10 · 🔥 2 días seguidos · 2.º de 3");
+    expect(await p("/progreso", "ct_p3")).toContain("📉 Te faltan 2 para ir a 1 por día desde el día 1");
+    expect(await p("/progreso", "ct_p3")).toContain("(leído a las 18:18)");
+    expect(await p("/progreso todos", "ct_p3")).toContain("(leído a las 18:18)");
+    expect(await p("/siguiente", "ct_p3")).toContain("👉 P3 ");
+    // José no resolvió ni el lunes ni hoy: sigue igual que en el corte.
+    expect(await p("/progreso", "ct_p2", "ct_grupo_a")).toBe("📊 José Pérez · 1/10 · le faltan 4 para ir al día · 3.º de 3");
+    // Y resolver hoy no le inventa una racha con el lunes, en que no hizo nada.
+    await leer(2, ["P1", "P4"]);
+    expect(await p("/progreso", "ct_p2", "ct_grupo_a")).toBe("📊 José Pérez · 2/10 · le faltan 3 para ir al día · 3.º de 3");
+  });
+
   it("una cohorte sin primer corte lo dice y no rompe a las demás", async () => {
     await cohorte(6, "Nueva", "ct_grupo_n");
     await persona(60, 6, "Nora", null);

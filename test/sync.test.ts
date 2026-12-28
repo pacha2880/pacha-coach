@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import fixture from "./fixtures/lista-ejemplo.json";
 import { contestGeneratorSource, parseList, type ListData, type ListSource } from "../src/adapters/lists";
 import { activeCohorts, loadCohortInput, ultimosCortes } from "../src/db";
-import { leerSinCorte, syncCohort } from "../src/sync";
+import { leerAvances, syncCohort } from "../src/sync";
 import { reportePrivado } from "../src/core/comandos";
 import { encabezado } from "../src/core/header";
 import { cohortMetrics } from "../src/core/metrics";
@@ -234,33 +234,45 @@ describe("listas sin su primer corte", () => {
   });
 
   it("guarda el avance sin crear snapshots, y una lista caída no frena a las demás", async () => {
-    await leerSinCorte(env.DB, fuente, AHORA);
+    await leerAvances(env.DB, fuente, AHORA);
     expect(await avances()).toEqual(['["A"]', "[]", null]);
     expect((await env.DB.prepare("SELECT COUNT(*) n FROM snapshots").first<{ n: number }>())!.n).toBe(0);
   });
 
   it("no toca el reporte: solo los comandos usan ese avance", async () => {
-    await leerSinCorte(env.DB, fuente, AHORA);
+    await leerAvances(env.DB, fuente, AHORA);
     const [cohort] = await activeCohorts(env.DB);
     expect((await loadCohortInput(env.DB, cohort, "2026-12-23")).people[0]).toMatchObject({ history: [], dataOk: false });
-    expect((await loadCohortInput(env.DB, cohort, "2026-12-23", true)).people[0]).toMatchObject({ history: [{ fecha: "2026-12-23", solved: ["A"] }], sinCorte: true });
+    expect((await loadCohortInput(env.DB, cohort, "2026-12-23", "2026-12-23")).people[0]).toMatchObject({ history: [{ fecha: "2026-12-23", solved: ["A"] }], sinCorte: true });
   });
 
-  it("el primer corte lo borra y el cron deja de leer esas listas", async () => {
-    await leerSinCorte(env.DB, fuente, AHORA);
+  it("el primer corte lo borra, y desde ahí el cron guarda lo del día aparte; de noche y con la lista terminada no lee", async () => {
+    await leerAvances(env.DB, fuente, AHORA);
     const [cohort] = await activeCohorts(env.DB);
     const todas = fakeSource({ demoLista0000001: lista("A"), demoLista0000002: lista(), demoLista0000003: lista() });
     await syncCohort(env.DB, todas, cohort, "2026-12-23");
     expect(await avances()).toEqual([null, null, null]);
+    await env.DB.exec("UPDATE people SET terminado_en = '2026-12-23' WHERE name = 'Andrea';");
     let leidas = 0;
-    await leerSinCorte(env.DB, { fetchList: async () => (leidas++, lista()) }, AHORA);
+    const fuente2 = { fetchList: async () => (leidas++, lista("A")) };
+    await leerAvances(env.DB, fuente2, new Date("2026-12-24T08:00:00Z")); // 04:00 en Bolivia
     expect(leidas).toBe(0);
+    await env.DB.exec("UPDATE snapshots SET created_at = '2020-01-01 00:00:00'");
+    await leerAvances(env.DB, fuente2, new Date("2026-12-24T15:00:00Z"));
+    expect(leidas).toBe(2);
+    expect(await avances()).toEqual([null, null, null]);
+    const hoy = (await env.DB.prepare("SELECT hoy_json h FROM people ORDER BY id").all<{ h: string | null }>()).results.map((r) => r.h && JSON.parse(r.h).solved);
+    expect(hoy).toEqual([null, ["A"], ["A"]]);
+    // El reporte no lo usa, y el corte siguiente lo borra.
+    expect((await loadCohortInput(env.DB, cohort, "2026-12-23")).people[1].history).toEqual([{ fecha: "2026-12-23", solved: [] }]);
+    await syncCohort(env.DB, todas, cohort, "2026-12-24");
+    expect((await env.DB.prepare("SELECT COUNT(hoy_json) n FROM people").first<{ n: number }>())!.n).toBe(0);
   });
 
   it("si el corte corre mientras lee, la lectura no pisa nada", async () => {
     const [cohort] = await activeCohorts(env.DB);
     const todas = fakeSource({ demoLista0000001: lista("A"), demoLista0000002: lista(), demoLista0000003: lista() });
-    await leerSinCorte(env.DB, { fetchList: async () => (await syncCohort(env.DB, todas, cohort, "2026-12-23"), lista()) }, AHORA);
+    await leerAvances(env.DB, { fetchList: async () => (await syncCohort(env.DB, todas, cohort, "2026-12-23"), lista()) }, AHORA);
     expect((await avances())[0]).toBeNull();
   });
 });

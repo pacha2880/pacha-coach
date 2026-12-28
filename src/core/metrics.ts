@@ -41,6 +41,8 @@ export type PersonMetrics = {
   datosDe: string | null;
   /** Los datos son de antes del primer corte de su lista. */
   sinCorte: boolean;
+  /** Hora 'HH:MM' de la lectura posterior al último corte que incluyen estos datos, o null si son los del corte. */
+  leido: string | null;
   /** Banda de lo último que resolvió (para "visto por última vez resolviendo un 1700"). */
   ultimoRating: string | null;
 };
@@ -113,7 +115,9 @@ export function ventanaDe(fecha: string, diasSinEnvio: number[] = []): number {
   return n;
 }
 
-export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: number, ventana = 1): PersonMetrics {
+export function personMetrics(p: PersonInput, corte: string, dia: number, meta: number, ventana = 1): PersonMetrics {
+  // Lo resuelto después del corte es del día en curso. El ritmo se sigue midiendo hasta el corte: hoy todavía no se debe.
+  const fecha = p.hoy ?? corte;
   const last = p.history.at(-1);
   const hoySnap = p.dataOk && last?.fecha === fecha ? last : null;
   const current = hoySnap ?? last ?? { fecha, solved: [] };
@@ -145,7 +149,7 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
   for (let i = ds.length - 1, f = fecha; i >= 0 && ds[i].fecha === f && ds[i].nuevos.length >= meta; i--, f = addDays(f, -1)) racha++;
 
   // El ritmo se mide desde el día 1 de la cohorte; en una segunda lista, desde que la recibió.
-  const diaLista = p.otraLista ? diffDays(fecha, p.otraLista.desde) + 1 : dia;
+  const diaLista = p.otraLista ? diffDays(corte, p.otraLista.desde) + 1 : dia;
   const hechos = solved - (p.otraLista?.yaResueltos ?? 0);
   const restantes = total - solved;
   const ritmo = hechos / Math.max(diaLista, 1);
@@ -184,8 +188,9 @@ export function personMetrics(p: PersonInput, fecha: string, dia: number, meta: 
     primerRatingHoy,
     pendientes,
     siguiente: pendientes[0] ?? null,
-    datosDe: last?.fecha ?? null,
+    datosDe: p.leido ? corte : (last?.fecha ?? null),
     sinCorte: !!p.sinCorte,
+    leido: p.leido ?? null,
     ultimoRating,
   };
 }

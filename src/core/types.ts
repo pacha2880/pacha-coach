@@ -12,6 +12,10 @@ export type PersonInput = {
   dataOk: boolean;
   /** Su lista todavía no tiene corte: `history` es lo último que leyó el cron. */
   sinCorte?: boolean;
+  /** Hora local 'HH:MM' en que el cron leyó su lista después del último corte (solo para los comandos). */
+  leido?: string;
+  /** Resolvió algo después del último corte: el día en curso, que es la fecha del último de `history`. */
+  hoy?: string;
   /** Fecha en que terminó la lista, si la terminó antes de hoy. Sale del ranking. */
   terminadoEn?: string | null;
   /** Si ya terminó una lista y esta es otra: su primer día, y cuántos de esta ya traía resueltos de la anterior. */

@@ -8,7 +8,7 @@ import { reportePrivado } from "./core/comandos";
 import type { CohortMetrics } from "./core/metrics";
 import { activeCohorts, cohortPeople, diasSinEnvio, loadCohortInput, type Cohort } from "./db";
 import { redactar } from "./redaccion";
-import { leerSinCorte, syncCohort } from "./sync";
+import { leerAvances, syncCohort } from "./sync";
 
 export type Deps = {
   db: D1Database;
@@ -147,6 +147,6 @@ export async function tick(deps: Deps) {
   const vencidas = (await cohortesVencidas(deps.db, deps.now)).slice(0, MAX_POR_TICK);
   const out: { cohort: string; fecha: string; resultado: string }[] = [];
   for (const { cohort, fecha } of vencidas) out.push({ cohort: cohort.name, fecha, resultado: await procesarCohorte(deps, cohort, fecha) });
-  if (!vencidas.length) await leerSinCorte(deps.db, deps.source, deps.now);
+  if (!vencidas.length) await leerAvances(deps.db, deps.source, deps.now);
   return out;
 }

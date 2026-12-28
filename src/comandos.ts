@@ -152,7 +152,7 @@ async function responderLista(db: D1Database, q: Consulta): Promise<string> {
     alcance.map(async (cohort) => {
       const fecha = cortes.get(cohort.id);
       const hoy = localNow(q.now, cohort.zona_horaria).fecha;
-      const m = cohortMetrics(await loadCohortInput(db, cohort, fecha ?? (hoy > cohort.fecha_inicio ? hoy : cohort.fecha_inicio), true));
+      const m = cohortMetrics(await loadCohortInput(db, cohort, fecha ?? (hoy > cohort.fecha_inicio ? hoy : cohort.fecha_inicio), hoy));
       // Sin ningún corte: el avance es el que leyó el cron; si todavía no lo leyó, con la lista alcanza para dar problemas.
       const daProblemas = problemas || (cmd === "start" && propio && !enGrupo);
       const sirve = !!fecha || m.people.some((p) => ids.has(p.id) && p.total > 0 && (p.datosDe || daProblemas));

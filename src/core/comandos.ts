@@ -36,7 +36,13 @@ export type CohortInfo = { horaEnvio: string; meta: number; diasSinEnvio: number
 const DIAS_PLURAL = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
 const AUN_SIN_CORTE = "antes del primer corte";
-const corte = (m: CohortMetrics, c: CohortInfo) => (m.people.some((p) => p.datosDe && !p.sinCorte) ? `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}` : AUN_SIN_CORTE);
+const corte = (m: CohortMetrics, c: CohortInfo) => {
+  // La hora de lectura vale para el bloque solo si incluye a todos los que todavía pueden avanzar.
+  const activos = m.ranking.filter((p) => !sinLista(p) && !terminada(p));
+  if (activos.length && activos.every((p) => p.leido)) return LEIDO(activos[0].leido!);
+  return m.people.some((p) => p.datosDe && !p.sinCorte) ? `corte de las ${c.horaEnvio} del ${NOMBRE_DIA[weekday(m.fecha)]}` : AUN_SIN_CORTE;
+};
+const LEIDO = (hhmm: string) => `leído a las ${hhmm}`;
 
 /** "lunes", o "03/11" si ya pasó una semana y el nombre del día confundiría. */
 function diaDe(fecha: string, hoy: string): string {
@@ -46,7 +52,7 @@ function diaDe(fecha: string, hoy: string): string {
 }
 
 /** El corte de los datos de una persona: puede ser más viejo que el de su cohorte si hoy no se leyó su lista. */
-const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => (p.datosDe && !p.sinCorte ? `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe, m.fecha)}` : AUN_SIN_CORTE);
+const cortePersona = (p: PersonMetrics, m: CohortMetrics, c: CohortInfo) => (p.leido ? LEIDO(p.leido) : p.datosDe && !p.sinCorte ? `corte de las ${c.horaEnvio} del ${diaDe(p.datosDe, m.fecha)}` : AUN_SIN_CORTE);
 const datosViejos = (p: PersonMetrics, m: CohortMetrics) => (p.datosDe && p.datosDe !== m.fecha ? `datos del ${diaDe(p.datosDe, m.fecha)}` : null);
 
 /** Sin snapshot, o con la lista vacía: no se sabe nada de su avance (no es que haya terminado). */
@@ -103,7 +109,7 @@ export function progresoGrupo(p: PersonMetrics, m: CohortMetrics): string {
 /** /siguiente: el próximo problema sin resolver de su lista. */
 export function siguiente(p: PersonMetrics, m: CohortMetrics, c: CohortInfo, enGrupo: boolean): string {
   if (enGrupo) return p.siguiente ? `👉 ${p.name}: ${p.siguiente.key} (${p.siguiente.label}) ${p.siguiente.url}` : `🏁 ${p.name} ya terminó la lista`;
-  return `${siguienteLinea(p)}\n\n(${cortePersona(p, m, c)}; si ya lo resolviste, cuenta en el próximo corte)`;
+  return `${siguienteLinea(p)}\n\n(${cortePersona(p, m, c)}; si ya lo resolviste, ${p.leido ? "lo veo en unos minutos" : "cuenta en el próximo corte"})`;
 }
 
 /** /start en privado de alguien registrado. */

@@ -48,7 +48,7 @@ Escribe también `simulacion.md` (no se commitea).
 
 ## Comandos (B6)
 
-Llegan del hub firmados a `POST /hub/callback` y se responden desde D1, sin despertar Render. Solo estos; el texto libre y las menciones devuelven 204 (las contesta pacha-rag).
+Llegan del hub firmados a `POST /hub/callback` y se responden desde D1, sin esperar a Render. Solo estos; el texto libre y las menciones devuelven 204 (las contesta pacha-rag).
 
 | Comando | En privado | En el grupo |
 |---|---|---|
@@ -76,7 +76,7 @@ Las personas se reconocen por su dirección opaca (`people.address`). Un descono
 
 Una lista recién asignada ya sirve para `/siguiente`, `/azar` y `/start`: `npm run persona -- … --lista` la copia en D1 en ese momento. `/progreso` también contesta: hasta el primer corte, el cron lee esas listas cada 5 minutos (`people.avance_json`). La racha y el reporte se miden desde el primer corte.
 
-Los datos son del último corte, y la respuesta dice cuál, salvo las de 1 línea del grupo. Si la respuesta pasa de 4096 caracteres (el límite de Telegram), se corta entre personas y lo avisa.
+Los datos son de hace unos minutos: el cron lee cada 5 minutos las listas sin terminar (`people.hoy_json`), menos de 3 a 7 de la mañana, para no gastar las horas gratis de Render. La respuesta dice a qué hora se leyeron, o de qué corte son si no se pudo; las de 1 línea del grupo no lo dicen. El día en curso suma resueltos pero todavía no se debe. La racha y el reporte se miden con los cortes. Si la respuesta pasa de 4096 caracteres (el límite de Telegram), se corta entre personas y lo avisa.
 
 También llegan pedidos en lenguaje natural: «maestro, ¿qué le toca a cada uno?» lo entiende pacha-rag, que devuelve `/siguiente todos`, y el hub lo reenvía aquí como si la persona lo hubiera escrito. Diseño: [`docs/PLAN-maestro-listas.md`](docs/PLAN-maestro-listas.md).
 
