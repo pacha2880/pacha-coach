@@ -24,7 +24,7 @@ export function datosDelDia(m: CohortMetrics) {
     periodo: m.ventana > 1 ? `de ${NOMBRE_DIA[(m.weekday - m.ventana + 1 + 7) % 7]} a ${NOMBRE_DIA[m.weekday]} (${m.ventana} días; el fin de semana no hubo mensaje)` : "hoy",
     meta_del_periodo: m.meta * m.ventana,
     // "Todos" solo si se pudo leer la lista de todos.
-    todos_cumplieron: m.evaluables.length > 0 && m.noCumplieron.length === 0 && m.evaluables.length === m.ranking.length,
+    todos_cumplieron: m.seSabeDeTodos && m.noCumplieron.length === 0,
     cumplieron: m.cumplieron.map((p) => p.name),
     no_cumplieron: m.noCumplieron.map((p) => p.name),
     resueltos_entre_todos_en_el_periodo: m.totalHoy,
@@ -72,6 +72,7 @@ export function construirPrompt(m: CohortMetrics, tono: Tono): { system: string;
     "- El día ya terminó: si animas, habla de mañana.",
     "- No digas que alguien no resolvió nada si su resolvio_en_el_periodo es mayor que 0. Si resueltos_entre_todos_en_el_periodo es mayor que 0, nunca digas cero, nadie resolvió ni sin AC.",
     "- No hables de un período más largo que periodo.",
+    ...(m.seSabeDeTodos || m.primerDia ? [] : ["- De quien tiene cumplio en null no se sabe si resolvió: no digas nadie ni hables de todo el grupo."]),
     ...(m.primerDia ? ["- Es el primer día del bot: todavía no hay con qué comparar. No digas si hoy hubo o no AC; presenta el reto y anima."] : []),
     ...(m.ventana > 1 ? ["- Es lunes y el fin de semana no hubo mensaje: los datos cubren sábado a lunes. Puedes quejarte de quien no hizo nada el finde."] : []),
     "- Sin comillas, sin emojis, sin hashtags. No repitas las líneas de datos (ya se muestran arriba).",
@@ -141,10 +142,13 @@ export function validarFrase(raw: unknown, datos: Partial<Datos>): { ok: true; f
     if (CERO.test(o)) {
       const nombrados = personas.filter((p) => new RegExp(`\\b${sinTildes(p.nombre)}\\b`).test(o));
       if (nombrados.length === 0 && (datos.resueltos_entre_todos_en_el_periodo ?? 0) > 0) return { ok: false, motivo: "dice que nadie resolvió y sí hubo" };
+      if (nombrados.length === 0 && personas.some((p) => p.cumplio === null)) return { ok: false, motivo: "dice que nadie resolvió y no se sabe de todos" };
       if (nombrados.length > 0 && nombrados.every(resolvio)) return { ok: false, motivo: `niega lo que resolvió: ${nombrados.map((p) => p.nombre).join(", ")}` };
     }
     if (!/(vas a|ponte|se tomo|sin resolver|descans|dormid|pereza|apoyar desde la tribuna|alcanza)/.test(o)) continue;
     const nombrados = personas.filter((p) => new RegExp(`\\b${sinTildes(p.nombre)}\\b`).test(o)).map((p) => p.nombre);
+    if (nombrados.length === 1 && /(se tomo (el|la) |sin resolver|descans|dormid|tribuna)/.test(o) && personas.some((p) => p.nombre === nombrados[0] && resolvio(p)))
+      return { ok: false, motivo: `niega lo que resolvió: ${nombrados[0]}` };
     if (nombrados.length === 1 && cumplieron.has(nombrados[0])) return { ok: false, motivo: `le reclama a ${nombrados[0]}, que cumplió` };
   }
   return { ok: true, frase };

@@ -66,7 +66,9 @@ export type CohortMetrics = {
   noCumplieron: PersonMetrics[];
   /** Nadie tiene snapshot base: es el primer día del bot. */
   primerDia: boolean;
-  /** Días seguidos, hasta hoy, en que nadie del grupo resolvió nada. */
+  /** Hoy se sabe qué hizo cada uno del ranking: sin esto no se puede decir «todos» ni «nadie». */
+  seSabeDeTodos: boolean;
+  /** Días seguidos, hasta hoy, en que nadie del grupo resolvió nada (0 si hoy no se sabe de todos). */
   diasNadie: number;
   hayEvento: boolean;
   lider: PersonMetrics | null;
@@ -224,6 +226,7 @@ export function cohortMetrics(input: CohortInput): CohortMetrics {
   const people = input.people.map((p) => personMetrics(p, fecha, dia, meta, ventana));
   const ranking = people.filter((p) => !p.fueraDelRanking).sort((a, b) => b.solved - a.solved || a.id - b.id);
   const evaluables = ranking.filter((p) => p.dataOk && !p.baseline);
+  const seSabeDeTodos = evaluables.length > 0 && evaluables.length === ranking.length;
   const cumplieron = evaluables.filter((p) => p.cumplio);
   const noCumplieron = evaluables.filter((p) => !p.cumplio);
 
@@ -263,7 +266,8 @@ export function cohortMetrics(input: CohortInput): CohortMetrics {
     cumplieron,
     noCumplieron,
     primerDia,
-    diasNadie: diasNadie(enRanking, fecha),
+    seSabeDeTodos,
+    diasNadie: seSabeDeTodos ? diasNadie(enRanking, fecha) : 0,
     hayEvento: evaluables.some((p) => p.bandasCerradasHoy.length > 0 || p.primerRatingHoy.length > 0 || p.terminoHoy),
     lider,
     ultimo,

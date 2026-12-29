@@ -289,3 +289,28 @@ it("«su primer 1300» se aclara: es el primero de la lista, no de su vida", () 
   expect(frase("Kevin sacó su primer 1300 de la lista.")).toEqual({ ok: true, frase: "Kevin sacó su primer 1300 de la lista." });
   expect(validarFrase("Kevin sacó su primer 1300.", { personas: [{ nombre: "Kevin", problemas: [{ id: "1A", rating: 1300 }] }] } as never).ok).toBe(false);
 });
+
+describe("las frases no afirman lo que los datos no saben (.claude/rules/estados.md)", () => {
+  const TODO_EL_GRUPO = /Los tres|Día perfecto|Todos con AC|los paró|Cero problemas|Hoy nadie|Revisé dos veces|amaneció|emoji de fuego|ni uno se ganó|en el grupo|Hasta el compilador|días, gente/;
+  const sinLeer = (p: PersonInput): PersonInput => ({ ...p, history: p.history.slice(0, -1), dataOk: false });
+  const dichas = (m: CohortMetrics) => TONOS.flatMap((t) => frasesAplicables(t, m)).map((f) => f.texto);
+
+  it("con una lista sin leer no habla de todo el grupo: ni «todos» ni «nadie»", () => {
+    const todos = metrics([persona(1, "Andrea", 7, [1]), persona(2, "Salomon", 5, [1]), sinLeer(persona(3, "Mateo", 2, [0]))]);
+    const nadie = metrics([persona(1, "Andrea", 7, [0, 0]), persona(2, "Salomon", 5, [0, 0]), sinLeer(persona(3, "Mateo", 2, [0, 1]))]);
+    for (const m of [todos, nadie]) expect(dichas(m).filter((f) => TODO_EL_GRUPO.test(f))).toEqual([]);
+    const { datos } = construirPrompt(nadie, "decepcionado");
+    expect(datos.dias_seguidos_sin_que_nadie_resuelva).toBe(0);
+    for (const f of ["Hoy nadie resolvió, mañana será.", "Ni un solo AC en el grupo."]) expect(validarFrase(f, datos).ok).toBe(false);
+    // De quien sí se leyó, se puede decir.
+    expect(validarFrase("Andrea y Salomon, sin resolver nada; mañana será.", datos).ok).toBe(true);
+  });
+
+  it("a quien resolvió algo pero no llegó a la meta no le dice que no hizo nada", () => {
+    const m = metrics([persona(1, "Andrea", 8, [1, 1, 1], undefined, LUN), persona(2, "Salomon", 5, [0, 0, 1], undefined, LUN)], LUN, [0, 6]);
+    expect(dichas(m).filter((f) => /Salomon.*(se tomó|tribuna|no resolver|se resuelve solo)/.test(f))).toEqual([]);
+    const { datos } = construirPrompt(m, "sarcastico");
+    expect(validarFrase("Salomon se tomó el día.", datos).ok).toBe(false);
+    expect(validarFrase("Salomon hizo 1 de 3, le faltó poco.", datos).ok).toBe(true);
+  });
+});

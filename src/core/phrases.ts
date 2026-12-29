@@ -12,13 +12,18 @@ export type Frase = { id: string; tono: Tono; texto: string; slots: (m: CohortMe
 
 const siempre = () => ({});
 /** Nadie resolvió nada en el período. */
-const nadie = (m: CohortMetrics) => (m.cumplieron.length === 0 && m.totalHoy === 0 ? {} : null);
-const todos = (m: CohortMetrics) => (m.evaluables.length > 0 && m.noCumplieron.length === 0 ? {} : null);
+const nadie = (m: CohortMetrics) => (m.seSabeDeTodos && m.cumplieron.length === 0 && m.totalHoy === 0 ? {} : null);
+const todos = (m: CohortMetrics) => (m.seSabeDeTodos && m.noCumplieron.length === 0 ? {} : null);
 const nadieDias = (m: CohortMetrics) => (nadie(m) && m.diasNadie >= 2 ? { dias: m.diasNadie } : null);
 
 /** El que más días lleva sin resolver; en empate, el que menos resolvió. */
 const masFlojo = (ps: PersonMetrics[]) => [...ps].sort((a, b) => b.diasSinResolver - a.diasSinResolver || a.solved - b.solved)[0];
 const flojoHoy = (m: CohortMetrics) => (m.noCumplieron.length ? masFlojo(m.noCumplieron) : null);
+/** Para las frases que dicen que no hizo nada: el más flojo puede haber resuelto algo sin llegar a la meta (+1 de 3 un lunes). */
+const enCero = (m: CohortMetrics): Slots | null => {
+  const p = flojoHoy(m);
+  return p && p.hoy.length === 0 ? { nombre: p.name } : null;
+};
 
 function cerroBanda(m: CohortMetrics): Slots | null {
   const p = m.evaluables.find((x) => x.bandasCerradasHoy.length > 0);
@@ -172,7 +177,7 @@ export const BANCO: Frase[] = [
   },
 
   // Sarcástico (siempre con alguien que hoy no cumplió)
-  { id: "sarcastico-1", tono: "sarcastico", texto: "{nombre} se tomó el día. Merecido, supongo. ¿De qué?, no sé.", slots: (m) => (flojoHoy(m) ? { nombre: flojoHoy(m)!.name } : null) },
+  { id: "sarcastico-1", tono: "sarcastico", texto: "{nombre} se tomó el día. Merecido, supongo. ¿De qué?, no sé.", slots: enCero },
   {
     id: "sarcastico-2",
     tono: "sarcastico",
@@ -182,14 +187,14 @@ export const BANCO: Frase[] = [
       return p && p.diasSinResolver >= 2 ? { nombre: p.name, dias: p.diasSinResolver } : null;
     },
   },
-  { id: "sarcastico-3", tono: "sarcastico", texto: "{nombre} hoy decidió apoyar desde la tribuna.", slots: (m) => (flojoHoy(m) ? { nombre: flojoHoy(m)!.name } : null) },
-  { id: "sarcastico-4", tono: "sarcastico", texto: "Interesante estrategia la de {nombre}: no resolver para que la lista dure más.", slots: (m) => (flojoHoy(m) ? { nombre: flojoHoy(m)!.name } : null) },
+  { id: "sarcastico-3", tono: "sarcastico", texto: "{nombre} hoy decidió apoyar desde la tribuna.", slots: enCero },
+  { id: "sarcastico-4", tono: "sarcastico", texto: "Interesante estrategia la de {nombre}: no resolver para que la lista dure más.", slots: enCero },
   { id: "sarcastico-5", tono: "sarcastico", texto: "{nombre}, la lista no se resuelve sola. Lo intenté.", slots: (m) => (flojoHoy(m) ? { nombre: flojoHoy(m)!.name } : null) },
   {
     id: "sarcastico-6",
     tono: "sarcastico",
     texto: "{nombre} entrena la técnica más avanzada: el problema que se resuelve solo si lo miras mucho.",
-    slots: (m) => (flojoHoy(m) ? { nombre: flojoHoy(m)!.name } : null),
+    slots: enCero,
   },
   {
     id: "sarcastico-7",
